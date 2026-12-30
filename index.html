@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>RISING SUN ENTERPRISES — GST POS</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap');
   *, *::before, *::after { box-sizing: border-box; }
@@ -28,6 +29,8 @@
 <div id="print-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 overflow-y-auto overflow-x-hidden p-2 sm:p-4 flex flex-col items-center"></div>
 <div id="cn-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 overflow-y-auto overflow-x-hidden p-2 sm:p-4 flex items-center justify-center"></div>
 <div id="user-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 overflow-y-auto overflow-x-hidden p-2 sm:p-4 flex items-center justify-center"></div>
+<div id="held-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 overflow-y-auto overflow-x-hidden p-2 sm:p-4 flex items-center justify-center"></div>
+<div id="scan-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/75 overflow-y-auto overflow-x-hidden p-3 sm:p-4 flex items-center justify-center"></div>
 <div id="toast" class="no-print hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 text-xs font-medium rounded-md shadow-lg bg-slate-900 text-white max-w-[90vw]"></div>
 
 <script>
@@ -36,7 +39,199 @@ const STATES = ["Andhra Pradesh (37)","Telangana (36)","Karnataka (29)","Tamil N
 const SCHEMAS = [{"tabName":"Settings","description":"Key-value business profile, notes, 48-hour unboxing policy, and INV/POS starting numbers.","headers":["Key","Value"],"sampleRow":["businessName","RISING SUN ENTERPRISES"]},{"tabName":"Products","description":"Product catalog and live stock count. Price is Tax-Inclusive (INR).","headers":["SKU","Name","Description","HSN","GST %","Price","Stock Qty"],"sampleRow":["RSE-101","Stainless Steel Vacuum Flask 750ml","Double-wall insulated bottle","9617","18","699","24"]},{"tabName":"Customers","description":"Saved customer directory for quick lookup inside POS / Billing.","headers":["Name","Phone","GSTIN","Bill To Address","Ship To Address","State"],"sampleRow":["Sri Lakshmi Traders","9848012345","37AABCS1429B1Z1","Trunk Road, Ongole, AP - 523001","Trunk Road, Ongole, AP - 523001","Andhra Pradesh (37)"]},{"tabName":"Invoices","description":"Saved invoice headers and tax totals.","headers":["Invoice No","Date","Month Year","Bill Type","Customer Name","Customer Phone","Bill To Address","Ship To Address","Customer GSTIN","Place of Supply","Supply Type","Terms","Gross Subtotal","Total Discount","Taxable Value","CGST","SGST","IGST","Total Tax","Round Off","Grand Total","Payment Made","Balance Due","Notes","PaymentMethod"],"sampleRow":["INV/26-27/0001","2026-12-28","December 2026","B2C","Walk-in Customer","","","","","Andhra Pradesh (37)","Intra-State","Due on Receipt","699.00","0.00","592.37","53.32","53.31","0.00","106.63","0.00","699.00","699.00","0.00","Thank you for your business!"]},{"tabName":"Invoice_Items","description":"Line items linked by Invoice No.","headers":["Invoice No","S.No","SKU","Item Name","Description","HSN","Qty","Rate (Tax-Incl)","Discount","Net Amount","GST %","Taxable Value","CGST %","CGST Amt","SGST %","SGST Amt","IGST %","IGST Amt","Total Tax"],"sampleRow":["INV/26-27/0001","1","RSE-101","Stainless Steel Vacuum Flask 750ml","Double-wall insulated bottle","9617","1","699.00","0.00","699.00","18","592.37","9","53.32","9","53.31","0","0.00","106.63"]},{"tabName":"Credit_Notes","description":"Returns, partial returns, and full cancellations linked by Original Invoice No.","headers":["Credit Note No","Date","Month Year","Original Invoice No","Original Invoice Date","Bill Type","Customer Name","Customer Phone","Bill To Address","Ship To Address","Customer GSTIN","Place of Supply","Supply Type","Reason","Refund Mode","Restock Items","Full Cancellation","Gross Subtotal","Total Discount","Taxable Value","CGST","SGST","IGST","Total Tax","Round Off","Grand Total","Notes","Items JSON"],"sampleRow":["CN/26-27/0001","2026-12-28","December 2026","INV/26-27/0001","2026-12-28","B2C","Walk-in Customer","","","","","Andhra Pradesh (37)","Intra-State","Damaged in Shipping","UPI","No","No","699.00","0.00","592.37","53.32","53.31","0.00","106.63","0.00","699.00","","[]"]},{"tabName":"Quotations","description":"Saved Customer (B2C) and Generic B2B Quotations / Estimates.","headers":["Quotation No","Date","Valid Until","Mode","Customer Name","Customer Phone","Customer Address","Customer GSTIN","Place of Supply","Grand Total","Notes","Items JSON"],"sampleRow":["QT/26-27/0001","2026-12-28","2027-01-04","b2c","Walk-in Customer","","","","Andhra Pradesh (37)","699.00","","[]"]},{"tabName":"B2B_Pricelist","description":"Quantity-based B2B wholesale rates (Exclusive of GST) applied automatically in B2B Quotation mode.","headers":["SKU","Min Qty","Max Qty","B2B Rate (Excl. GST)"],"sampleRow":["RSE-101","10","49","520.00"]},{"tabName":"Users","description":"Login accounts with hashed passwords, roles (Admin / Manager / Accountant / Sales / Inventory), Active/Inactive status, and optional DisplayName shown in the header. Keep Sheet sharing Restricted.","headers":["Username","Password","Role","Status","DisplayName"],"sampleRow":["admin","","Admin","Inactive","Admin"]}];
 const CODE_GS = "/**\n * RISING SUN ENTERPRISES — Indian GST POS Backend (Google Apps Script)\n * Tabs: Settings, Products, Customers, Invoices, Invoice_Items, Credit_Notes, Quotations, B2B_Pricelist, Users, Login_Logs\n * Uses LockService.getScriptLock() for safe sequential invoice, credit note, and quotation numbering.\n * 3-Layer Security: Restricted Sheet sharing + server-side session token validation + server-side role enforcement.\n *\n * FIRST-TIME SETUP:\n * 1. Open your Google Sheet -> Extensions -> Apps Script.\n * 2. Paste this entire script into Code.gs and save.\n * 3. Run setupSheets() ONCE from the Apps Script editor (creates all 10 tabs including Users and Login_Logs).\n * 4. Open the \"Users\" tab, set a strong password for \"admin\", and change Status from \"Inactive\" to \"Active\".\n * 5. Keep Google Sheet sharing set strictly to \"Restricted\" (only owner has access).\n * 6. Deploy -> New deployment -> Web app:\n *    - Execute as: Me\n *    - Who has access: Anyone\n * 7. Configure the /exec URL inside Settings (Admin only) or your app config.\n */\n\nvar TABS = {\n  SETTINGS: 'Settings',\n  PRODUCTS: 'Products',\n  CUSTOMERS: 'Customers',\n  INVOICES: 'Invoices',\n  ITEMS: 'Invoice_Items',\n  CREDIT_NOTES: 'Credit_Notes',\n  QUOTATIONS: 'Quotations',\n  B2B_PRICELIST: 'B2B_Pricelist',\n  USERS: 'Users',\n  LOGIN_LOGS: 'Login_Logs',\n};\n\nvar VALID_ROLES = ['Admin', 'Manager', 'Accountant', 'Sales', 'Inventory'];\nvar SESSION_TTL_SEC = 21600; // 6 hours\nvar MAX_LOGIN_ATTEMPTS = 10;\nvar LOCKOUT_TTL_SEC = 900; // 15 minutes\n\nvar SETTINGS_HEADERS = ['Key', 'Value'];\nvar DEFAULT_SETTINGS = [\n  ['businessName', 'RISING SUN ENTERPRISES'],\n  ['address', 'D. No. 34-62-1164, Sri Shanti Nivasam, Mangamuru Road, Ongole, Prakasam Dist., Andhra Pradesh - 523002, India'],\n  ['gstin', '37BDQPN4848H1ZW'],\n  ['email', 'info@risingsunretail.in'],\n  ['phone', ''],\n  ['homeState', 'Andhra Pradesh (37)'],\n  ['defaultPrefix', 'INV/26-27/'],\n  ['invStartNumber', '1'],\n  ['alternatePrefix', 'POS/26-27/'],\n  ['posStartNumber', '1'],\n  ['defaultTerms', 'Due on Receipt'],\n  ['defaultNotes', 'Thank you for your business!'],\n  ['invoiceTermsPolicy', '1. Goods once sold will not be taken back without original invoice.\\n2. Claims for damaged, defective, or missing items require a continuous unboxing video shared within 48 hours of delivery.\\n3. Subject to Ongole, Andhra Pradesh jurisdiction only.'],\n  ['bankDetails', ''],\n  ['upiId', ''],\n  ['logoUrl', './logo.png'],\n];\n\nvar PRODUCT_HEADERS = ['SKU', 'Name', 'Description', 'HSN', 'GST %', 'Price', 'Stock Qty'];\nvar CUSTOMER_HEADERS = ['Name', 'Phone', 'GSTIN', 'Bill To Address', 'Ship To Address', 'State'];\n\nvar INVOICE_HEADERS = [\n  'Invoice No',\n  'Date',\n  'Month Year',\n  'Bill Type',\n  'Customer Name',\n  'Customer Phone',\n  'Bill To Address',\n  'Ship To Address',\n  'Customer GSTIN',\n  'Place of Supply',\n  'Supply Type',\n  'Terms',\n  'Gross Subtotal',\n  'Total Discount',\n  'Taxable Value',\n  'CGST',\n  'SGST',\n  'IGST',\n  'Total Tax',\n  'Round Off',\n  'Grand Total',\n  'Payment Made',\n  'Balance Due',\n  'Notes',\n  'PaymentMethod',\n];\n\nvar ITEM_HEADERS = [\n  'Invoice No',\n  'S.No',\n  'SKU',\n  'Item Name',\n  'Description',\n  'HSN',\n  'Qty',\n  'Rate (Tax-Incl)',\n  'Discount',\n  'Net Amount',\n  'GST %',\n  'Taxable Value',\n  'CGST %',\n  'CGST Amt',\n  'SGST %',\n  'SGST Amt',\n  'IGST %',\n  'IGST Amt',\n  'Total Tax',\n];\n\nvar CREDIT_NOTE_HEADERS = [\n  'Credit Note No',\n  'Date',\n  'Month Year',\n  'Original Invoice No',\n  'Original Invoice Date',\n  'Bill Type',\n  'Customer Name',\n  'Customer Phone',\n  'Bill To Address',\n  'Ship To Address',\n  'Customer GSTIN',\n  'Place of Supply',\n  'Supply Type',\n  'Reason',\n  'Refund Mode',\n  'Restock Items',\n  'Full Cancellation',\n  'Gross Subtotal',\n  'Total Discount',\n  'Taxable Value',\n  'CGST',\n  'SGST',\n  'IGST',\n  'Total Tax',\n  'Round Off',\n  'Grand Total',\n  'Notes',\n  'Items JSON',\n];\n\nvar QUOTATION_HEADERS = [\n  'Quotation No',\n  'Date',\n  'Valid Until',\n  'Mode',\n  'Customer Name',\n  'Customer Phone',\n  'Customer Address',\n  'Customer GSTIN',\n  'Place of Supply',\n  'Grand Total',\n  'Notes',\n  'Items JSON',\n];\n\nvar B2B_PRICELIST_HEADERS = ['SKU', 'Min Qty', 'Max Qty', 'B2B Rate (Excl. GST)'];\nvar USER_HEADERS = ['Username', 'Password', 'Role', 'Status', 'DisplayName'];\nvar LOGIN_LOG_HEADERS = ['Timestamp', 'Username', 'Role', 'Status', 'Details'];\n\nfunction sanitizeLogCell_(val) {\n  var s = String(val === null || val === undefined ? '' : val).trim();\n  if (s && /^[=+@\\t\\r-]/.test(s)) return \"'\" + s;\n  return s;\n}\n\nfunction appendLoginLog_(ss, username, role, status, details) {\n  try {\n    var logLock = LockService.getScriptLock();\n    var locked = logLock.tryLock(2000);\n    try {\n      var logSheet = ensureSheet_(ss, TABS.LOGIN_LOGS, LOGIN_LOG_HEADERS);\n      var ts = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss') + ' IST';\n      logSheet.appendRow([\n        ts,\n        sanitizeLogCell_(username || '(empty)'),\n        sanitizeLogCell_(role || '-'),\n        sanitizeLogCell_(status || 'Failed'),\n        sanitizeLogCell_(details || ''),\n      ]);\n      // Auto-cleanup oldest rows if Login_Logs exceeds 5,000 total rows (keeps header row 1 + newest logs)\n      var maxLogRows = 5000;\n      var lastLogRow = logSheet.getLastRow();\n      if (lastLogRow > maxLogRows) {\n        logSheet.deleteRows(2, lastLogRow - maxLogRows);\n      }\n    } finally {\n      if (locked) logLock.releaseLock();\n    }\n  } catch (logErr) {\n    // Never block authentication if logging fails\n  }\n}\n\nfunction json_(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj))\n    .setMimeType(ContentService.MimeType.JSON);\n}\n\nfunction safeEq_(a, b) {\n  var sa = String(a === null || a === undefined ? '' : a);\n  var sb = String(b === null || b === undefined ? '' : b);\n  var len = Math.max(sa.length, sb.length);\n  var diff = sa.length ^ sb.length;\n  for (var i = 0; i \u003c len; i++) {\n    diff |= (i \u003c sa.length ? sa.charCodeAt(i) : 0) ^ (i \u003c sb.length ? sb.charCodeAt(i) : 0);\n  }\n  return diff === 0;\n}\n\nfunction bytesToHex_(bytes) {\n  var hex = '';\n  for (var i = 0; i \u003c bytes.length; i++) {\n    var v = (bytes[i] + 256) % 256;\n    var s = v.toString(16);\n    hex += s.length === 1 ? '0' + s : s;\n  }\n  return hex;\n}\n\nfunction generateSalt_() {\n  return Utilities.getUuid().replace(/-/g, '');\n}\n\nfunction hashPassword_(plain, salt) {\n  var useSalt = salt || generateSalt_();\n  var digest = Utilities.computeDigest(\n    Utilities.DigestAlgorithm.SHA_256,\n    useSalt + ':' + String(plain),\n    Utilities.Charset.UTF_8\n  );\n  return 'sha256$' + useSalt + '$' + bytesToHex_(digest);\n}\n\nfunction verifyPassword_(stored, input) {\n  var s = String(stored || '');\n  var p = String(input || '');\n  if (!s || !p) return { ok: false, needsUpgrade: false };\n  if (s.indexOf('sha256$') === 0) {\n    var parts = s.split('$');\n    if (parts.length !== 3 || !parts[1] || !parts[2]) {\n      return { ok: false, needsUpgrade: false };\n    }\n    var computed = hashPassword_(p, parts[1]);\n    return { ok: safeEq_(computed, s), needsUpgrade: false };\n  }\n  // Supports plaintext passwords typed directly into the Google Sheet Users tab; upgraded on first login\n  var matched = safeEq_(s, p);\n  return { ok: matched, needsUpgrade: matched };\n}\n\nfunction generateToken_() {\n  return Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');\n}\n\nfunction createSession_(username, role) {\n  var token = generateToken_();\n  var payload = {\n    username: String(username),\n    role: String(role),\n    exp: Date.now() + SESSION_TTL_SEC * 1000,\n  };\n  CacheService.getScriptCache().put('sess_' + token, JSON.stringify(payload), SESSION_TTL_SEC);\n  return token;\n}\n\nfunction destroySession_(token) {\n  var t = String(token || '').trim();\n  if (!t) return;\n  CacheService.getScriptCache().remove('sess_' + t);\n}\n\nfunction findUserRow_(ss, username) {\n  var target = String(username || '').trim().toLowerCase();\n  if (!target) return null;\n  var sheet = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^username$/i);\n  if (!startRow || last \u003c startRow) return null;\n  var numCols = Math.min(USER_HEADERS.length, Math.max(4, sheet.getLastColumn()));\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, numCols).getValues();\n  for (var i = 0; i \u003c rows.length; i++) {\n    var u = String(rows[i][0] || '').trim();\n    if (u && u.toLowerCase() === target) {\n      var rawRole = String(rows[i][2] || '').trim();\n      var role = VALID_ROLES.indexOf(rawRole) !== -1 ? rawRole : '';\n      var rawStatus = String(rows[i][3] || '').trim().toLowerCase();\n      var status = rawStatus === 'active' ? 'Active' : 'Inactive';\n      var displayName = numCols >= 5 ? String(rows[i][4] || '').trim() : '';\n      return {\n        rowNum: startRow + i,\n        username: u,\n        password: String(rows[i][1] || ''),\n        role: role,\n        status: status,\n        displayName: displayName,\n      };\n    }\n  }\n  return null;\n}\n\nfunction readUsersSafe_(ss) {\n  var sheet = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^username$/i);\n  if (!startRow || last \u003c startRow) return [];\n  var numCols = Math.min(USER_HEADERS.length, Math.max(4, sheet.getLastColumn()));\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, numCols).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var u = String(rows[i][0] || '').trim();\n    if (!u) continue;\n    var rawRole = String(rows[i][2] || '').trim();\n    var role = VALID_ROLES.indexOf(rawRole) !== -1 ? rawRole : 'Sales';\n    var status = String(rows[i][3] || '').trim().toLowerCase() === 'active' ? 'Active' : 'Inactive';\n    var displayName = numCols >= 5 ? String(rows[i][4] || '').trim() : '';\n    out.push({ username: u, role: role, status: status, displayName: displayName });\n  }\n  return out;\n}\n\nfunction countActiveAdmins_(ss, excludeUsername) {\n  var users = readUsersSafe_(ss);\n  var excl = String(excludeUsername || '').trim().toLowerCase();\n  var count = 0;\n  for (var i = 0; i \u003c users.length; i++) {\n    if (users[i].role === 'Admin' && users[i].status === 'Active') {\n      if (!excl || users[i].username.toLowerCase() !== excl) count++;\n    }\n  }\n  return count;\n}\n\nfunction requireAuth_(ss, token) {\n  var t = String(token || '').trim();\n  if (!t) {\n    return { ok: false, unauthorized: true, error: 'Authentication required. Please sign in.' };\n  }\n  var raw = CacheService.getScriptCache().get('sess_' + t);\n  if (!raw) {\n    return { ok: false, unauthorized: true, error: 'Session expired. Please sign in again.' };\n  }\n  var sess = null;\n  try { sess = JSON.parse(raw); } catch (e) { sess = null; }\n  if (!sess || !sess.username || !sess.role || !sess.exp || Date.now() > Number(sess.exp)) {\n    destroySession_(t);\n    return { ok: false, unauthorized: true, error: 'Session expired. Please sign in again.' };\n  }\n  // Re-check Users tab so deactivation or role changes take effect immediately\n  var userRec = findUserRow_(ss, sess.username);\n  if (!userRec || userRec.status !== 'Active' || !userRec.role) {\n    destroySession_(t);\n    return { ok: false, unauthorized: true, error: 'Account is inactive or removed. Please contact Admin.' };\n  }\n  return { ok: true, session: { username: userRec.username, role: userRec.role, displayName: userRec.displayName || '', token: t } };\n}\n\nfunction roleAllowed_(role, allowed) {\n  return allowed.indexOf(role) !== -1;\n}\n\nfunction forbidden_(msg) {\n  return json_({ ok: false, forbidden: true, error: msg || 'Access denied for your role.' });\n}\n\nfunction ensureSheet_(ss, name, headers) {\n  var sheet = ss.getSheetByName(name);\n  if (!sheet) sheet = ss.insertSheet(name);\n  if (sheet.getLastRow() === 0) {\n    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);\n    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');\n    sheet.setFrozenRows(1);\n  }\n  return sheet;\n}\n\nfunction setupSheets() {\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sSheet = ensureSheet_(ss, TABS.SETTINGS, SETTINGS_HEADERS);\n  if (sSheet.getLastRow() \u003c 2) {\n    sSheet.getRange(2, 1, DEFAULT_SETTINGS.length, 2).setValues(DEFAULT_SETTINGS);\n  }\n  ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n  ensureSheet_(ss, TABS.CUSTOMERS, CUSTOMER_HEADERS);\n  var invSheetSetup = ensureSheet_(ss, TABS.INVOICES, INVOICE_HEADERS);\n  if (invSheetSetup.getLastRow() >= 1 && invSheetSetup.getLastColumn() \u003c INVOICE_HEADERS.length) {\n    invSheetSetup.getRange(1, 25).setValue('PaymentMethod').setFontWeight('bold');\n  }\n  ensureSheet_(ss, TABS.ITEMS, ITEM_HEADERS);\n  ensureSheet_(ss, TABS.CREDIT_NOTES, CREDIT_NOTE_HEADERS);\n  ensureSheet_(ss, TABS.QUOTATIONS, QUOTATION_HEADERS);\n  ensureSheet_(ss, TABS.B2B_PRICELIST, B2B_PRICELIST_HEADERS);\n  var uSheet = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n  if (uSheet.getLastColumn() \u003c 5) {\n    uSheet.getRange(1, 5).setValue('DisplayName').setFontWeight('bold');\n  }\n  if (uSheet.getLastRow() \u003c 2) {\n    // Seed only an INACTIVE placeholder with a blank password so nobody can log in with a default credential.\n    // Set your own password and change Status to \"Active\" in the Users tab before first login.\n    uSheet.getRange(2, 1, 1, USER_HEADERS.length).setValues([['admin', '', 'Admin', 'Inactive', 'Admin']]);\n  }\n  ensureSheet_(ss, TABS.LOGIN_LOGS, LOGIN_LOG_HEADERS);\n  return { ok: true, message: 'All sheet tabs (Settings, Products, Customers, Invoices, Invoice_Items, Credit_Notes, Quotations, B2B_Pricelist, Users, Login_Logs) are ready.' };\n}\n\nfunction getDataStartRow_(sheet, headerPattern) {\n  var last = sheet.getLastRow();\n  if (last === 0) return 0;\n  var firstCell = String(sheet.getRange(1, 1).getValue() || '').trim();\n  if (headerPattern && headerPattern.test(firstCell)) {\n    return last >= 2 ? 2 : 0;\n  }\n  return 1;\n}\n\nfunction readSettings_(ss) {\n  var sheet = ensureSheet_(ss, TABS.SETTINGS, SETTINGS_HEADERS);\n  var last = sheet.getLastRow();\n  var out = {};\n  var startRow = getDataStartRow_(sheet, /^(key|setting)/i);\n  if (!startRow || last \u003c startRow) return out;\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, 2).getValues();\n  for (var i = 0; i \u003c rows.length; i++) {\n    var k = String(rows[i][0] || '').trim();\n    if (!k) continue;\n    var val = rows[i][1] !== null && rows[i][1] !== undefined ? String(rows[i][1]) : '';\n    if (k === 'posStartNumber' || k === 'invStartNumber') {\n      out[k] = Number(val) || 1;\n    } else {\n      out[k] = val;\n    }\n  }\n  return out;\n}\n\nfunction readProducts_(ss) {\n  var sheet = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^sku$/i);\n  if (!startRow || last \u003c startRow) return [];\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, PRODUCT_HEADERS.length).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var r = rows[i];\n    var sku = String(r[0] || '').trim();\n    var name = String(r[1] || '').trim();\n    if (!sku && !name) continue;\n    out.push({\n      sku: sku,\n      name: name,\n      description: String(r[2] || '').trim(),\n      hsn: String(r[3] || '').trim(),\n      taxRate: Number(r[4]) || 0,\n      sellingPriceIncl: Number(r[5]) || 0,\n      stockQty: Number(r[6]) || 0,\n    });\n  }\n  return out;\n}\n\nfunction readCustomers_(ss) {\n  var sheet = ensureSheet_(ss, TABS.CUSTOMERS, CUSTOMER_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^(name|customer)/i);\n  if (!startRow || last \u003c startRow) return [];\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, CUSTOMER_HEADERS.length).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var r = rows[i];\n    var name = String(r[0] || '').trim();\n    if (!name) continue;\n    out.push({\n      id: 'c-' + (i + 1),\n      name: name,\n      phone: String(r[1] || '').trim(),\n      gstin: String(r[2] || '').trim(),\n      billToAddress: String(r[3] || '').trim(),\n      shipToAddress: String(r[4] || '').trim(),\n      state: String(r[5] || 'Andhra Pradesh (37)').trim(),\n    });\n  }\n  return out;\n}\n\nfunction readBills_(ss) {\n  var invSheet = ensureSheet_(ss, TABS.INVOICES, INVOICE_HEADERS);\n  var itemSheet = ensureSheet_(ss, TABS.ITEMS, ITEM_HEADERS);\n\n  var itemsByInv = {};\n  var iLast = itemSheet.getLastRow();\n  var iStart = getDataStartRow_(itemSheet, /^(invoice|bill)/i);\n  if (iStart && iLast >= iStart) {\n    var iRows = itemSheet.getRange(iStart, 1, iLast - iStart + 1, ITEM_HEADERS.length).getValues();\n    for (var j = 0; j \u003c iRows.length; j++) {\n      var ir = iRows[j];\n      var invNo = String(ir[0] || '').trim();\n      if (!invNo) continue;\n      if (!itemsByInv[invNo]) itemsByInv[invNo] = [];\n      itemsByInv[invNo].push({\n        sNo: Number(ir[1]) || itemsByInv[invNo].length + 1,\n        id: invNo + '-' + j,\n        sku: String(ir[2] || ''),\n        name: String(ir[3] || ''),\n        description: String(ir[4] || ''),\n        hsn: String(ir[5] || '-'),\n        qty: Number(ir[6]) || 0,\n        unitPriceIncl: Number(ir[7]) || 0,\n        grossAmount: (Number(ir[6]) || 0) * (Number(ir[7]) || 0),\n        discountAmount: Number(ir[8]) || 0,\n        netAmountIncl: Number(ir[9]) || 0,\n        taxRate: Number(ir[10]) || 0,\n        taxableValue: Number(ir[11]) || 0,\n        cgstRate: Number(ir[12]) || 0,\n        cgstAmount: Number(ir[13]) || 0,\n        sgstRate: Number(ir[14]) || 0,\n        sgstAmount: Number(ir[15]) || 0,\n        igstRate: Number(ir[16]) || 0,\n        igstAmount: Number(ir[17]) || 0,\n        taxAmount: Number(ir[18]) || 0,\n      });\n    }\n  }\n\n  var invLast = invSheet.getLastRow();\n  var invStart = getDataStartRow_(invSheet, /^(invoice|bill)/i);\n  if (!invStart || invLast \u003c invStart) return [];\n  var invNumCols = Math.min(Math.max(invSheet.getLastColumn(), 24), INVOICE_HEADERS.length);\n  var rows = invSheet.getRange(invStart, 1, invLast - invStart + 1, invNumCols).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var r = rows[i];\n    var no = String(r[0] || '').trim();\n    if (!no) continue;\n    var items = itemsByInv[no] || [];\n    var supplyType = String(r[10] || 'Intra-State');\n    var hsnMap = {};\n    for (var k = 0; k \u003c items.length; k++) {\n      var li = items[k];\n      var key = (li.hsn || '-') + '__' + li.taxRate;\n      if (!hsnMap[key]) {\n        hsnMap[key] = {\n          hsn: li.hsn || '-',\n          taxRate: li.taxRate,\n          taxableValue: 0,\n          cgstRate: li.cgstRate,\n          cgstAmount: 0,\n          sgstRate: li.sgstRate,\n          sgstAmount: 0,\n          igstRate: li.igstRate,\n          igstAmount: 0,\n          totalTax: 0,\n        };\n      }\n      hsnMap[key].taxableValue += li.taxableValue;\n      hsnMap[key].cgstAmount += li.cgstAmount;\n      hsnMap[key].sgstAmount += li.sgstAmount;\n      hsnMap[key].igstAmount += li.igstAmount;\n      hsnMap[key].totalTax += li.taxAmount;\n    }\n\n    var dateStr = r[1] instanceof Date\n      ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd')\n      : String(r[1] || '');\n\n    out.push({\n      invoiceNo: no,\n      date: dateStr,\n      monthYear: String(r[2] || ''),\n      billType: String(r[3] || 'B2C'),\n      customerName: String(r[4] || 'Walk-in Customer'),\n      customerPhone: String(r[5] || ''),\n      billToAddress: String(r[6] || ''),\n      shipToAddress: String(r[7] || ''),\n      customerGstin: String(r[8] || ''),\n      placeOfSupply: String(r[9] || 'Andhra Pradesh (37)'),\n      supplyType: supplyType,\n      terms: String(r[11] || 'Due on Receipt'),\n      totals: {\n        grossSubtotal: Number(r[12]) || 0,\n        totalDiscount: Number(r[13]) || 0,\n        netSubtotalIncl: (Number(r[14]) || 0) + (Number(r[18]) || 0),\n        taxableValue: Number(r[14]) || 0,\n        cgstTotal: Number(r[15]) || 0,\n        sgstTotal: Number(r[16]) || 0,\n        igstTotal: Number(r[17]) || 0,\n        taxTotal: Number(r[18]) || 0,\n        roundOff: Number(r[19]) || 0,\n        grandTotal: Number(r[20]) || 0,\n        isIntraState: supplyType === 'Intra-State',\n      },\n      paymentMade: Number(r[21]) || 0,\n      balanceDue: Number(r[22]) || 0,\n      notes: String(r[23] || ''),\n      paymentMethod: r.length > 24 ? String(r[24] || '').trim() : '',\n      items: items,\n      hsnSummary: Object.keys(hsnMap).map(function (key) { return hsnMap[key]; }),\n    });\n  }\n  return out.reverse();\n}\n\nfunction readCreditNotes_(ss) {\n  var sheet = ensureSheet_(ss, TABS.CREDIT_NOTES, CREDIT_NOTE_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^(credit[ ]*note|cn[ ]*no)/i);\n  if (!startRow || last \u003c startRow) return [];\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, CREDIT_NOTE_HEADERS.length).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var r = rows[i];\n    var cnNo = String(r[0] || '').trim();\n    if (!cnNo) continue;\n    var items = [];\n    try { items = JSON.parse(String(r[27] || '[]')); } catch (e) { items = []; }\n    var supplyType = String(r[12] || 'Intra-State');\n    var hsnMap = {};\n    for (var k = 0; k \u003c items.length; k++) {\n      var li = items[k];\n      var key = (li.hsn || '-') + '__' + li.taxRate;\n      if (!hsnMap[key]) {\n        hsnMap[key] = {\n          hsn: li.hsn || '-',\n          taxRate: Number(li.taxRate) || 0,\n          taxableValue: 0,\n          cgstRate: Number(li.cgstRate) || 0,\n          cgstAmount: 0,\n          sgstRate: Number(li.sgstRate) || 0,\n          sgstAmount: 0,\n          igstRate: Number(li.igstRate) || 0,\n          igstAmount: 0,\n          totalTax: 0,\n        };\n      }\n      hsnMap[key].taxableValue += Number(li.taxableValue) || 0;\n      hsnMap[key].cgstAmount += Number(li.cgstAmount) || 0;\n      hsnMap[key].sgstAmount += Number(li.sgstAmount) || 0;\n      hsnMap[key].igstAmount += Number(li.igstAmount) || 0;\n      hsnMap[key].totalTax += Number(li.taxAmount) || 0;\n    }\n    var dateStr = r[1] instanceof Date\n      ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd')\n      : String(r[1] || '');\n    var origDateStr = r[4] instanceof Date\n      ? Utilities.formatDate(r[4], Session.getScriptTimeZone(), 'yyyy-MM-dd')\n      : String(r[4] || '');\n    out.push({\n      creditNoteNo: cnNo,\n      date: dateStr,\n      monthYear: String(r[2] || ''),\n      originalInvoiceNo: String(r[3] || ''),\n      originalInvoiceDate: origDateStr,\n      billType: String(r[5] || 'B2C'),\n      customerName: String(r[6] || 'Walk-in Customer'),\n      customerPhone: String(r[7] || ''),\n      billToAddress: String(r[8] || ''),\n      shipToAddress: String(r[9] || ''),\n      customerGstin: String(r[10] || ''),\n      placeOfSupply: String(r[11] || 'Andhra Pradesh (37)'),\n      supplyType: supplyType,\n      reason: String(r[13] || ''),\n      refundMode: String(r[14] || 'Cash'),\n      restockItems: String(r[15] || '').toLowerCase() === 'yes' || r[15] === true,\n      isFullCancellation: String(r[16] || '').toLowerCase() === 'yes' || r[16] === true,\n      totals: {\n        grossSubtotal: Number(r[17]) || 0,\n        totalDiscount: Number(r[18]) || 0,\n        netSubtotalIncl: (Number(r[19]) || 0) + (Number(r[23]) || 0),\n        taxableValue: Number(r[19]) || 0,\n        cgstTotal: Number(r[20]) || 0,\n        sgstTotal: Number(r[21]) || 0,\n        igstTotal: Number(r[22]) || 0,\n        taxTotal: Number(r[23]) || 0,\n        roundOff: Number(r[24]) || 0,\n        grandTotal: Number(r[25]) || 0,\n        isIntraState: supplyType === 'Intra-State',\n      },\n      notes: String(r[26] || ''),\n      items: items,\n      hsnSummary: Object.keys(hsnMap).map(function (key) { return hsnMap[key]; }),\n    });\n  }\n  return out.reverse();\n}\n\nfunction readQuotations_(ss) {\n  var sheet = ensureSheet_(ss, TABS.QUOTATIONS, QUOTATION_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^(quotation|quote|qt[ ]*no)/i);\n  if (!startRow || last \u003c startRow) return [];\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, QUOTATION_HEADERS.length).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var r = rows[i];\n    var qNo = String(r[0] || '').trim();\n    if (!qNo) continue;\n    var items = [];\n    try { items = JSON.parse(String(r[11] || '[]')); } catch (e) { items = []; }\n    var dateStr = r[1] instanceof Date\n      ? Utilities.formatDate(r[1], Session.getScriptTimeZone(), 'yyyy-MM-dd')\n      : String(r[1] || '');\n    var validStr = r[2] instanceof Date\n      ? Utilities.formatDate(r[2], Session.getScriptTimeZone(), 'yyyy-MM-dd')\n      : String(r[2] || '');\n    var modeVal = String(r[3] || 'b2c').toLowerCase() === 'b2b' ? 'b2b' : 'b2c';\n    out.push({\n      quotationNo: qNo,\n      date: dateStr,\n      validUntil: validStr,\n      mode: modeVal,\n      customerName: String(r[4] || ''),\n      customerPhone: String(r[5] || ''),\n      customerAddress: String(r[6] || ''),\n      customerGstin: String(r[7] || ''),\n      placeOfSupply: String(r[8] || 'Andhra Pradesh (37)'),\n      grandTotal: Number(r[9]) || 0,\n      notes: String(r[10] || ''),\n      items: items,\n    });\n  }\n  return out.reverse();\n}\n\nfunction readB2BPricelist_(ss) {\n  var sheet = ensureSheet_(ss, TABS.B2B_PRICELIST, B2B_PRICELIST_HEADERS);\n  var last = sheet.getLastRow();\n  var startRow = getDataStartRow_(sheet, /^sku$/i);\n  if (!startRow || last \u003c startRow) return [];\n  var rows = sheet.getRange(startRow, 1, last - startRow + 1, B2B_PRICELIST_HEADERS.length).getValues();\n  var out = [];\n  for (var i = 0; i \u003c rows.length; i++) {\n    var r = rows[i];\n    var sku = String(r[0] || '').trim();\n    if (!sku) continue;\n    var rawMax = String(r[2] === null || r[2] === undefined ? '' : r[2]).trim();\n    var maxQty = rawMax === '' ? null : (Number(rawMax) || null);\n    out.push({\n      id: 'b2b-' + (i + 1),\n      sku: sku,\n      minQty: Number(r[1]) || 1,\n      maxQty: maxQty,\n      b2bRateExcl: Number(r[3]) || 0,\n    });\n  }\n  return out;\n}\n\nfunction getNextInvoiceNoLocked_(invSheet, prefix, startNum) {\n  var safePrefix = String(prefix || 'INV/26-27/');\n  var maxSeq = Math.max(0, (Number(startNum) || 1) - 1);\n  var last = invSheet.getLastRow();\n  var startRow = getDataStartRow_(invSheet, /^(invoice|bill)/i);\n  if (startRow && last >= startRow) {\n    var col = invSheet.getRange(startRow, 1, last - startRow + 1, 1).getValues();\n    for (var i = 0; i \u003c col.length; i++) {\n      var val = String(col[i][0] || '').trim();\n      if (val.indexOf(safePrefix) === 0) {\n        var tail = parseInt(val.slice(safePrefix.length), 10);\n        if (!isNaN(tail) && tail > maxSeq) maxSeq = tail;\n      }\n    }\n  }\n  var nextStr = String(maxSeq + 1);\n  while (nextStr.length \u003c 4) nextStr = '0' + nextStr;\n  return safePrefix + nextStr;\n}\n\nfunction extractPrefix_(invoiceNo) {\n  var m = String(invoiceNo || '').match(/^(.*?)(\\d+)$/);\n  return m ? m[1] : 'INV/26-27/';\n}\n\nfunction buildScopedData_(ss, role) {\n  var fullSettings = readSettings_(ss);\n  var base = {\n    ok: true,\n    spreadsheetName: ss.getName(),\n    settings: fullSettings,\n    products: [],\n    customers: [],\n    invoices: [],\n    creditNotes: [],\n    quotations: [],\n    b2bPricelist: [],\n  };\n  if (role === 'Admin' || role === 'Manager') {\n    base.products = readProducts_(ss);\n    base.customers = readCustomers_(ss);\n    base.invoices = readBills_(ss);\n    base.creditNotes = readCreditNotes_(ss);\n    base.quotations = readQuotations_(ss);\n    base.b2bPricelist = readB2BPricelist_(ss);\n  } else if (role === 'Accountant') {\n    base.customers = readCustomers_(ss);\n    base.invoices = readBills_(ss);\n    base.creditNotes = readCreditNotes_(ss);\n    base.quotations = readQuotations_(ss);\n  } else if (role === 'Sales') {\n    base.products = readProducts_(ss);\n    base.customers = readCustomers_(ss);\n    base.invoices = readBills_(ss);\n    base.quotations = readQuotations_(ss);\n    base.b2bPricelist = readB2BPricelist_(ss);\n  } else if (role === 'Inventory') {\n    base.settings = {\n      businessName: fullSettings.businessName || 'RISING SUN ENTERPRISES',\n      homeState: fullSettings.homeState || 'Andhra Pradesh (37)',\n      logoUrl: fullSettings.logoUrl || './logo.png',\n    };\n    base.products = readProducts_(ss);\n  }\n  return base;\n}\n\nfunction doGet(e) {\n  try {\n    var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'ping';\n    var ss = SpreadsheetApp.getActiveSpreadsheet();\n\n    if (action === 'ping') {\n      return json_({ ok: true, spreadsheetName: ss.getName(), message: 'Connected successfully.' });\n    }\n    if (action === 'getAll') {\n      var token = (e && e.parameter && e.parameter.token) ? e.parameter.token : '';\n      var auth = requireAuth_(ss, token);\n      if (!auth.ok) return json_(auth);\n      return json_(buildScopedData_(ss, auth.session.role));\n    }\n    return json_({ ok: false, error: 'Unknown GET action: ' + action });\n  } catch (err) {\n    return json_({ ok: false, error: String(err && err.message ? err.message : err) });\n  }\n}\n\nfunction doPost(e) {\n  try {\n    var body = JSON.parse((e && e.postData && e.postData.contents) ? e.postData.contents : '{}');\n    var action = String(body.action || '');\n    var ss = SpreadsheetApp.getActiveSpreadsheet();\n\n    if (action === 'ping') {\n      return json_({ ok: true, spreadsheetName: ss.getName(), message: 'Connected successfully.' });\n    }\n\n    if (action === 'logout') {\n      var outToken = String(body.token || '').trim();\n      var outSess = null;\n      if (outToken) {\n        var outRaw = CacheService.getScriptCache().get('sess_' + outToken);\n        if (outRaw) {\n          try { outSess = JSON.parse(outRaw); } catch (parseErr) { outSess = null; }\n        }\n      }\n      destroySession_(outToken);\n      if (outSess && outSess.username) {\n        appendLoginLog_(ss, outSess.username, outSess.role || '-', 'Logout', 'Logged out');\n      }\n      return json_({ ok: true });\n    }\n\n    if (action === 'login') {\n      var uName = String(body.username || '').trim();\n      var pwd = String(body.password || '');\n      if (!uName || !pwd) {\n        appendLoginLog_(ss, uName, '-', 'Failed', 'Missing username or password');\n        return json_({ ok: false, error: 'Enter both username and password.' });\n      }\n      var rlKey = 'rl_' + uName.toLowerCase();\n      var cache = CacheService.getScriptCache();\n      var attempts = Number(cache.get(rlKey) || '0');\n      if (attempts >= MAX_LOGIN_ATTEMPTS) {\n        appendLoginLog_(ss, uName, '-', 'Failed', 'Account temporarily locked (too many failed attempts)');\n        return json_({ ok: false, error: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.' });\n      }\n      var userRec = findUserRow_(ss, uName);\n      if (!userRec) {\n        cache.put(rlKey, String(attempts + 1), LOCKOUT_TTL_SEC);\n        appendLoginLog_(ss, uName, '-', 'Failed', 'Invalid username or password');\n        return json_({ ok: false, error: 'Invalid username or password.' });\n      }\n      if (userRec.status !== 'Active') {\n        appendLoginLog_(ss, userRec.username, userRec.role || '-', 'Failed', 'Account inactive');\n        return json_({ ok: false, error: 'This account is inactive. Activate it in the Users tab or contact Admin.' });\n      }\n      if (!userRec.role) {\n        appendLoginLog_(ss, userRec.username, '-', 'Failed', 'Invalid role configured');\n        return json_({ ok: false, error: 'Invalid role configured for this user in the Users tab.' });\n      }\n      if (!userRec.password) {\n        appendLoginLog_(ss, userRec.username, userRec.role, 'Failed', 'No password set for account');\n        return json_({ ok: false, error: 'No password is set for this account yet. Set a password in the Users tab before signing in.' });\n      }\n      var check = verifyPassword_(userRec.password, pwd);\n      if (!check.ok) {\n        cache.put(rlKey, String(attempts + 1), LOCKOUT_TTL_SEC);\n        appendLoginLog_(ss, userRec.username, userRec.role, 'Failed', 'Invalid username or password');\n        return json_({ ok: false, error: 'Invalid username or password.' });\n      }\n      cache.remove(rlKey);\n\n      // Transparently upgrade manually typed plaintext passwords to salted SHA-256\n      if (check.needsUpgrade) {\n        var upLock = LockService.getScriptLock();\n        upLock.waitLock(10000);\n        try {\n          var uSheetUp = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n          uSheetUp.getRange(userRec.rowNum, 2).setValue(hashPassword_(pwd));\n        } finally {\n          upLock.releaseLock();\n        }\n      }\n\n      var newToken = createSession_(userRec.username, userRec.role);\n      appendLoginLog_(ss, userRec.username, userRec.role, 'Success', check.needsUpgrade ? 'Login successful (password upgraded to hash)' : 'Login successful');\n      return json_({\n        ok: true,\n        token: newToken,\n        user: { username: userRec.username, role: userRec.role, displayName: userRec.displayName || '' },\n      });\n    }\n\n    // All remaining actions strictly require a valid server-side session token\n    var auth = requireAuth_(ss, body.token);\n    if (!auth.ok) return json_(auth);\n    var role = auth.session.role;\n    var actor = auth.session.username;\n\n    if (action === 'getAll') {\n      return json_(buildScopedData_(ss, role));\n    }\n\n    if (action === 'listUsers') {\n      if (!roleAllowed_(role, ['Admin'])) return forbidden_('Only Admin can view users.');\n      return json_({ ok: true, users: readUsersSafe_(ss) });\n    }\n\n    // Script-level mutex guarantees simultaneous users never duplicate an Invoice/CN/QT No or corrupt rows\n    var lock = LockService.getScriptLock();\n    lock.waitLock(15000);\n    try {\n      if (action === 'setupSheets') {\n        if (!roleAllowed_(role, ['Admin'])) return forbidden_('Only Admin can initialize sheet tabs.');\n        return json_(setupSheets());\n      }\n\n      if (action === 'upsertUser') {\n        if (!roleAllowed_(role, ['Admin'])) return forbidden_('Only Admin can manage users.');\n        var uObj = body.user || {};\n        var targetUser = String(uObj.username || '').trim();\n        var origUser = String(body.originalUsername || targetUser).trim();\n        var targetRole = String(uObj.role || '').trim();\n        var targetStatus = String(uObj.status || 'Active').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active';\n        var targetDisplayName = String(uObj.displayName !== undefined ? uObj.displayName : '').trim().slice(0, 80);\n        var newPwd = String(body.password || '');\n\n        if (!targetUser) return json_({ ok: false, error: 'Username is required.' });\n        if (targetUser.length > 60) return json_({ ok: false, error: 'Username is too long.' });\n        if (VALID_ROLES.indexOf(targetRole) === -1) return json_({ ok: false, error: 'Invalid role.' });\n\n        var existingUser = findUserRow_(ss, origUser);\n        if (!existingUser) {\n          if (!newPwd || newPwd.length \u003c 4) {\n            return json_({ ok: false, error: 'Password (min 4 characters) is required for new users.' });\n          }\n          if (findUserRow_(ss, targetUser)) {\n            return json_({ ok: false, error: 'A user with that username already exists.' });\n          }\n          var uSheetNew = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n          if (uSheetNew.getLastColumn() \u003c 5) uSheetNew.getRange(1, 5).setValue('DisplayName').setFontWeight('bold');\n          uSheetNew.appendRow([targetUser, hashPassword_(newPwd), targetRole, targetStatus, targetDisplayName]);\n          return json_({ ok: true, users: readUsersSafe_(ss) });\n        }\n\n        // Prevent renaming into an existing different username\n        if (targetUser.toLowerCase() !== origUser.toLowerCase() && findUserRow_(ss, targetUser)) {\n          return json_({ ok: false, error: 'A user with that username already exists.' });\n        }\n\n        // Guard against locking out the last active Admin\n        var wasActiveAdmin = existingUser.role === 'Admin' && existingUser.status === 'Active';\n        var willBeActiveAdmin = targetRole === 'Admin' && targetStatus === 'Active';\n        if (wasActiveAdmin && !willBeActiveAdmin && countActiveAdmins_(ss, existingUser.username) \u003c 1) {\n          return json_({ ok: false, error: 'Cannot remove or deactivate the last active Admin account.' });\n        }\n\n        var storedPwd = existingUser.password;\n        if (newPwd) {\n          if (newPwd.length \u003c 4) return json_({ ok: false, error: 'Password must be at least 4 characters.' });\n          storedPwd = hashPassword_(newPwd);\n        }\n        var uSheetEd = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n        if (uSheetEd.getLastColumn() \u003c 5) uSheetEd.getRange(1, 5).setValue('DisplayName').setFontWeight('bold');\n        var keepDisplayName = uObj.displayName !== undefined ? targetDisplayName : (existingUser.displayName || '');\n        uSheetEd.getRange(existingUser.rowNum, 1, 1, USER_HEADERS.length).setValues([\n          [targetUser, storedPwd, targetRole, targetStatus, keepDisplayName],\n        ]);\n        return json_({ ok: true, users: readUsersSafe_(ss) });\n      }\n\n      if (action === 'deleteUser') {\n        if (!roleAllowed_(role, ['Admin'])) return forbidden_('Only Admin can delete users.');\n        var delUser = String(body.username || '').trim();\n        if (!delUser) return json_({ ok: false, error: 'Missing username.' });\n        if (delUser.toLowerCase() === actor.toLowerCase()) {\n          return json_({ ok: false, error: 'You cannot delete the currently signed-in account.' });\n        }\n        var delRec = findUserRow_(ss, delUser);\n        if (!delRec) return json_({ ok: false, error: 'User not found.' });\n        if (delRec.role === 'Admin' && delRec.status === 'Active' && countActiveAdmins_(ss, delRec.username) \u003c 1) {\n          return json_({ ok: false, error: 'Cannot delete the last active Admin account.' });\n        }\n        var uSheetDel = ensureSheet_(ss, TABS.USERS, USER_HEADERS);\n        uSheetDel.deleteRow(delRec.rowNum);\n        return json_({ ok: true, users: readUsersSafe_(ss) });\n      }\n\n      if (action === 'getNextInvoiceNo') {\n        if (!roleAllowed_(role, ['Admin', 'Manager', 'Sales'])) return forbidden_('Only Admin, Manager, or Sales can generate invoice numbers.');\n        var nSheet = ensureSheet_(ss, TABS.INVOICES, INVOICE_HEADERS);\n        var nextNo = getNextInvoiceNoLocked_(nSheet, body.prefix || 'INV/26-27/', body.startNumber || 1);\n        return json_({ ok: true, invoiceNo: nextNo });\n      }\n\n      if (action === 'saveSettings') {\n        if (!roleAllowed_(role, ['Admin'])) return forbidden_('Only Admin can update settings.');\n        var sObj = body.settings || {};\n        var sSheet = ensureSheet_(ss, TABS.SETTINGS, SETTINGS_HEADERS);\n        var sRows = [];\n        for (var key in sObj) {\n          if (key === 'gasWebAppUrl') continue;\n          sRows.push([key, String(sObj[key] !== null && sObj[key] !== undefined ? sObj[key] : '')]);\n        }\n        if (sSheet.getLastRow() > 1) sSheet.getRange(2, 1, sSheet.getLastRow() - 1, 2).clearContent();\n        if (sRows.length > 0) sSheet.getRange(2, 1, sRows.length, 2).setValues(sRows);\n        return json_({ ok: true, settings: readSettings_(ss) });\n      }\n\n      if (action === 'upsertProduct') {\n        if (!roleAllowed_(role, ['Admin', 'Manager', 'Inventory'])) return forbidden_('Only Admin, Manager, or Inventory staff can modify products.');\n        var p = body.product;\n        if (!p || !p.sku) return json_({ ok: false, error: 'Missing SKU' });\n        var pSheet = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n        var pRows = pSheet.getDataRange().getValues();\n        var skuKey = String(p.sku).trim().toLowerCase();\n        var rowNum = -1;\n        for (var i = 1; i \u003c pRows.length; i++) {\n          if (String(pRows[i][0] || '').trim().toLowerCase() === skuKey) { rowNum = i + 1; break; }\n        }\n        var data = [\n          String(p.sku).trim(),\n          String(p.name || '').trim(),\n          String(p.description || '').trim(),\n          String(p.hsn || '').trim(),\n          Number(p.taxRate) || 0,\n          Number(p.sellingPriceIncl) || 0,\n          Number(p.stockQty) || 0,\n        ];\n        if (rowNum > 0) pSheet.getRange(rowNum, 1, 1, PRODUCT_HEADERS.length).setValues([data]);\n        else pSheet.appendRow(data);\n        return json_({ ok: true, products: readProducts_(ss) });\n      }\n\n      if (action === 'deleteProduct') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can delete products.');\n        var delSku = String(body.sku || '').trim().toLowerCase();\n        var dSheet = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n        var dRows = dSheet.getDataRange().getValues();\n        for (var d = dRows.length - 1; d >= 1; d--) {\n          if (String(dRows[d][0] || '').trim().toLowerCase() === delSku) dSheet.deleteRow(d + 1);\n        }\n        return json_({ ok: true, products: readProducts_(ss) });\n      }\n\n      if (action === 'bulkUpsertProducts') {\n        if (!roleAllowed_(role, ['Admin', 'Manager', 'Inventory'])) return forbidden_('Only Admin, Manager, or Inventory staff can bulk update products.');\n        var list = body.products || [];\n        var bSheet = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n        var bRows = bSheet.getDataRange().getValues();\n        var map = {};\n        for (var r = 1; r \u003c bRows.length; r++) {\n          var k = String(bRows[r][0] || '').trim().toLowerCase();\n          if (k) map[k] = r + 1;\n        }\n        var appendRows = [];\n        for (var m = 0; m \u003c list.length; m++) {\n          var item = list[m];\n          var sku = String(item.sku || '').trim();\n          if (!sku) continue;\n          var rowData = [\n            sku,\n            String(item.name || '').trim(),\n            String(item.description || '').trim(),\n            String(item.hsn || '').trim(),\n            Number(item.taxRate) || 0,\n            Number(item.sellingPriceIncl) || 0,\n            Number(item.stockQty) || 0,\n          ];\n          if (map[sku.toLowerCase()]) bSheet.getRange(map[sku.toLowerCase()], 1, 1, PRODUCT_HEADERS.length).setValues([rowData]);\n          else appendRows.push(rowData);\n        }\n        if (appendRows.length > 0) bSheet.getRange(bSheet.getLastRow() + 1, 1, appendRows.length, PRODUCT_HEADERS.length).setValues(appendRows);\n        return json_({ ok: true, products: readProducts_(ss) });\n      }\n\n      if (action === 'replaceAllProducts') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can replace the entire product catalog.');\n        var rep = body.products || [];\n        var rSheet = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n        if (rSheet.getLastRow() > 1) rSheet.getRange(2, 1, rSheet.getLastRow() - 1, PRODUCT_HEADERS.length).clearContent();\n        if (rep.length > 0) {\n          var batch = rep.map(function (it) {\n            return [\n              String(it.sku || '').trim(),\n              String(it.name || '').trim(),\n              String(it.description || '').trim(),\n              String(it.hsn || '').trim(),\n              Number(it.taxRate) || 0,\n              Number(it.sellingPriceIncl) || 0,\n              Number(it.stockQty) || 0,\n            ];\n          });\n          rSheet.getRange(2, 1, batch.length, PRODUCT_HEADERS.length).setValues(batch);\n        }\n        return json_({ ok: true, products: readProducts_(ss) });\n      }\n\n      if (action === 'upsertCustomer') {\n        if (!roleAllowed_(role, ['Admin', 'Manager', 'Sales'])) return forbidden_('Only Admin, Manager, or Sales can add customers.');\n        var c = body.customer;\n        if (!c || !c.name) return json_({ ok: false, error: 'Missing customer name' });\n        var cSheet = ensureSheet_(ss, TABS.CUSTOMERS, CUSTOMER_HEADERS);\n        var cRows = cSheet.getDataRange().getValues();\n        var matchKey = String(body.originalName || c.name).trim().toLowerCase();\n        var cRowNum = -1;\n        for (var ci = 1; ci \u003c cRows.length; ci++) {\n          if (String(cRows[ci][0] || '').trim().toLowerCase() === matchKey) { cRowNum = ci + 1; break; }\n        }\n        if (role === 'Sales' && (body.originalName || cRowNum > 0)) {\n          return forbidden_('Sales can add new customers only. Editing existing customers requires Admin.');\n        }\n        var cData = [\n          String(c.name).trim(),\n          String(c.phone || '').trim(),\n          String(c.gstin || '').trim().toUpperCase(),\n          String(c.billToAddress || '').trim(),\n          String(c.shipToAddress || '').trim(),\n          String(c.state || 'Andhra Pradesh (37)').trim(),\n        ];\n        if (cRowNum > 0) cSheet.getRange(cRowNum, 1, 1, CUSTOMER_HEADERS.length).setValues([cData]);\n        else cSheet.appendRow(cData);\n        return json_({ ok: true, customers: readCustomers_(ss) });\n      }\n\n      if (action === 'deleteCustomer') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can delete customers.');\n        var delName = String(body.name || '').trim().toLowerCase();\n        var dcSheet = ensureSheet_(ss, TABS.CUSTOMERS, CUSTOMER_HEADERS);\n        var dcRows = dcSheet.getDataRange().getValues();\n        for (var dc = dcRows.length - 1; dc >= 1; dc--) {\n          if (String(dcRows[dc][0] || '').trim().toLowerCase() === delName) dcSheet.deleteRow(dc + 1);\n        }\n        return json_({ ok: true, customers: readCustomers_(ss) });\n      }\n\n      // Save or Edit Bill atomically under ScriptLock (auto-increments on collision for new bills)\n      if (action === 'saveBill') {\n        if (!roleAllowed_(role, ['Admin', 'Manager', 'Sales'])) return forbidden_('Only Admin, Manager, or Sales can create invoices.');\n        var inv = body.invoice;\n        var isEdit = Boolean(body.isEdit);\n        if (isEdit && !roleAllowed_(role, ['Admin', 'Manager'])) {\n          return forbidden_('Only Admin or Manager can edit saved invoices.');\n        }\n        var originalNo = String(body.originalInvoiceNo || inv.invoiceNo || '').trim();\n        if (!inv || !inv.items || !inv.items.length) {\n          return json_({ ok: false, error: 'Invalid bill payload' });\n        }\n        var invSheet = ensureSheet_(ss, TABS.INVOICES, INVOICE_HEADERS);\n        var itemSheet = ensureSheet_(ss, TABS.ITEMS, ITEM_HEADERS);\n        var prodSheet = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n\n        var targetNo = String(inv.invoiceNo || '').trim();\n        var existingNos = {};\n        var oldInvRows = invSheet.getDataRange().getValues();\n        for (var eIdx = 1; eIdx \u003c oldInvRows.length; eIdx++) {\n          var exVal = String(oldInvRows[eIdx][0] || '').trim();\n          if (exVal) existingNos[exVal] = true;\n        }\n\n        if (!isEdit) {\n          if (!targetNo || existingNos[targetNo]) {\n            var prefix = body.prefix || extractPrefix_(targetNo);\n            targetNo = getNextInvoiceNoLocked_(invSheet, prefix, body.startNumber || 1);\n          }\n        }\n\n        var netDelta = {};\n        if (isEdit) {\n          var oldItemRows = itemSheet.getDataRange().getValues();\n          for (var ox = oldItemRows.length - 1; ox >= 1; ox--) {\n            var rNo = String(oldItemRows[ox][0] || '').trim();\n            if (rNo === targetNo || rNo === originalNo) {\n              var oSku = String(oldItemRows[ox][2] || '').trim().toLowerCase();\n              if (oSku) netDelta[oSku] = (netDelta[oSku] || 0) - (Number(oldItemRows[ox][6]) || 0);\n              itemSheet.deleteRow(ox + 1);\n            }\n          }\n          for (var ov = oldInvRows.length - 1; ov >= 1; ov--) {\n            var hNo = String(oldInvRows[ov][0] || '').trim();\n            if (hNo === targetNo || hNo === originalNo) invSheet.deleteRow(ov + 1);\n          }\n        }\n\n        if (invSheet.getLastRow() >= 1 && invSheet.getLastColumn() \u003c INVOICE_HEADERS.length) {\n          invSheet.getRange(1, 25).setValue('PaymentMethod').setFontWeight('bold');\n        }\n\n        invSheet.appendRow([\n          targetNo,\n          inv.date,\n          inv.monthYear || '',\n          inv.billType,\n          inv.customerName,\n          inv.customerPhone,\n          inv.billToAddress,\n          inv.shipToAddress,\n          inv.customerGstin,\n          inv.placeOfSupply,\n          inv.supplyType,\n          inv.terms,\n          Number(inv.totals.grossSubtotal.toFixed(2)),\n          Number(inv.totals.totalDiscount.toFixed(2)),\n          Number(inv.totals.taxableValue.toFixed(2)),\n          Number(inv.totals.cgstTotal.toFixed(2)),\n          Number(inv.totals.sgstTotal.toFixed(2)),\n          Number(inv.totals.igstTotal.toFixed(2)),\n          Number(inv.totals.taxTotal.toFixed(2)),\n          Number(inv.totals.roundOff.toFixed(2)),\n          Number(inv.totals.grandTotal.toFixed(2)),\n          Number(inv.paymentMade.toFixed(2)),\n          Number(inv.balanceDue.toFixed(2)),\n          inv.notes || '',\n          String(inv.paymentMethod || '').trim(),\n        ]);\n\n        var lineBatch = inv.items.map(function (line) {\n          var lSku = String(line.sku || '').trim().toLowerCase();\n          if (lSku) netDelta[lSku] = (netDelta[lSku] || 0) + (Number(line.qty) || 0);\n          return [\n            targetNo,\n            line.sNo,\n            line.sku || '',\n            line.name,\n            line.description || '',\n            line.hsn,\n            line.qty,\n            Number(line.unitPriceIncl.toFixed(2)),\n            Number(line.discountAmount.toFixed(2)),\n            Number(line.netAmountIncl.toFixed(2)),\n            line.taxRate,\n            Number(line.taxableValue.toFixed(2)),\n            line.cgstRate,\n            Number(line.cgstAmount.toFixed(2)),\n            line.sgstRate,\n            Number(line.sgstAmount.toFixed(2)),\n            line.igstRate,\n            Number(line.igstAmount.toFixed(2)),\n            Number(line.taxAmount.toFixed(2)),\n          ];\n        });\n        itemSheet.getRange(itemSheet.getLastRow() + 1, 1, lineBatch.length, ITEM_HEADERS.length).setValues(lineBatch);\n\n        var pLast = prodSheet.getLastRow();\n        if (pLast >= 2) {\n          var pData = prodSheet.getRange(2, 1, pLast - 1, PRODUCT_HEADERS.length).getValues();\n          for (var pr = 0; pr \u003c pData.length; pr++) {\n            var rowSku = String(pData[pr][0] || '').trim().toLowerCase();\n            if (netDelta[rowSku]) {\n              var updatedQty = Math.max(0, (Number(pData[pr][6]) || 0) - netDelta[rowSku]);\n              prodSheet.getRange(pr + 2, 7).setValue(updatedQty);\n            }\n          }\n        }\n\n        return json_({ ok: true, invoiceNo: targetNo, products: readProducts_(ss) });\n      }\n\n      if (action === 'deleteBill') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can delete invoices.');\n        var delNo = String(body.invoiceNo || '').trim();\n        if (!delNo) return json_({ ok: false, error: 'Missing Invoice No' });\n\n        var hSheet = ensureSheet_(ss, TABS.INVOICES, INVOICE_HEADERS);\n        var lSheet = ensureSheet_(ss, TABS.ITEMS, ITEM_HEADERS);\n        var hRows = hSheet.getDataRange().getValues();\n        for (var hi = hRows.length - 1; hi >= 1; hi--) {\n          if (String(hRows[hi][0] || '').trim() === delNo) hSheet.deleteRow(hi + 1);\n        }\n        var lRows = lSheet.getDataRange().getValues();\n        for (var li = lRows.length - 1; li >= 1; li--) {\n          if (String(lRows[li][0] || '').trim() === delNo) lSheet.deleteRow(li + 1);\n        }\n        return json_({ ok: true, deletedInvoiceNo: delNo });\n      }\n\n      if (action === 'saveCreditNote') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can issue Credit Notes / Returns.');\n        var cn = body.creditNote;\n        if (!cn || !cn.items || !cn.items.length) {\n          return json_({ ok: false, error: 'Invalid credit note payload' });\n        }\n        var cnSheet = ensureSheet_(ss, TABS.CREDIT_NOTES, CREDIT_NOTE_HEADERS);\n        var prodSheetCn = ensureSheet_(ss, TABS.PRODUCTS, PRODUCT_HEADERS);\n\n        var targetCnNo = String(cn.creditNoteNo || '').trim();\n        var existingCn = {};\n        var cnRows = cnSheet.getDataRange().getValues();\n        for (var cx = 1; cx \u003c cnRows.length; cx++) {\n          var ev = String(cnRows[cx][0] || '').trim();\n          if (ev) existingCn[ev] = true;\n        }\n        if (!targetCnNo || existingCn[targetCnNo]) {\n          var cnPrefix = body.prefix || 'CN/26-27/';\n          targetCnNo = getNextInvoiceNoLocked_(cnSheet, cnPrefix, body.startNumber || 1);\n        }\n\n        cnSheet.appendRow([\n          targetCnNo,\n          cn.date,\n          cn.monthYear || '',\n          cn.originalInvoiceNo || '',\n          cn.originalInvoiceDate || '',\n          cn.billType || 'B2C',\n          cn.customerName || 'Walk-in Customer',\n          cn.customerPhone || '',\n          cn.billToAddress || '',\n          cn.shipToAddress || '',\n          cn.customerGstin || '',\n          cn.placeOfSupply || 'Andhra Pradesh (37)',\n          cn.supplyType || 'Intra-State',\n          cn.reason || '',\n          cn.refundMode || 'Cash',\n          cn.restockItems ? 'Yes' : 'No',\n          cn.isFullCancellation ? 'Yes' : 'No',\n          Number(cn.totals.grossSubtotal.toFixed(2)),\n          Number(cn.totals.totalDiscount.toFixed(2)),\n          Number(cn.totals.taxableValue.toFixed(2)),\n          Number(cn.totals.cgstTotal.toFixed(2)),\n          Number(cn.totals.sgstTotal.toFixed(2)),\n          Number(cn.totals.igstTotal.toFixed(2)),\n          Number(cn.totals.taxTotal.toFixed(2)),\n          Number(cn.totals.roundOff.toFixed(2)),\n          Number(cn.totals.grandTotal.toFixed(2)),\n          cn.notes || '',\n          JSON.stringify(cn.items || []),\n        ]);\n\n        if (cn.restockItems) {\n          var restockMap = {};\n          for (var ri = 0; ri \u003c cn.items.length; ri++) {\n            var rSku = String(cn.items[ri].sku || '').trim().toLowerCase();\n            if (rSku) restockMap[rSku] = (restockMap[rSku] || 0) + (Number(cn.items[ri].qty) || 0);\n          }\n          var pLastCn = prodSheetCn.getLastRow();\n          if (pLastCn >= 2) {\n            var pDataCn = prodSheetCn.getRange(2, 1, pLastCn - 1, PRODUCT_HEADERS.length).getValues();\n            for (var prc = 0; prc \u003c pDataCn.length; prc++) {\n              var rowSkuCn = String(pDataCn[prc][0] || '').trim().toLowerCase();\n              if (restockMap[rowSkuCn]) {\n                var newQty = (Number(pDataCn[prc][6]) || 0) + restockMap[rowSkuCn];\n                prodSheetCn.getRange(prc + 2, 7).setValue(newQty);\n              }\n            }\n          }\n        }\n\n        return json_({ ok: true, creditNoteNo: targetCnNo, products: readProducts_(ss) });\n      }\n\n      if (action === 'deleteCreditNote') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can delete Credit Notes.');\n        var delCnNo = String(body.creditNoteNo || '').trim();\n        if (!delCnNo) return json_({ ok: false, error: 'Missing Credit Note No' });\n        var cDelSheet = ensureSheet_(ss, TABS.CREDIT_NOTES, CREDIT_NOTE_HEADERS);\n        var cDelRows = cDelSheet.getDataRange().getValues();\n        for (var cdi = cDelRows.length - 1; cdi >= 1; cdi--) {\n          if (String(cDelRows[cdi][0] || '').trim() === delCnNo) cDelSheet.deleteRow(cdi + 1);\n        }\n        return json_({ ok: true, deletedCreditNoteNo: delCnNo });\n      }\n\n      if (action === 'saveQuotation') {\n        if (!roleAllowed_(role, ['Admin', 'Manager', 'Sales'])) return forbidden_('Only Admin, Manager, or Sales can create quotations.');\n        var qt = body.quotation;\n        if (!qt || !qt.items || !qt.items.length) {\n          return json_({ ok: false, error: 'Invalid quotation payload' });\n        }\n        var isQtEdit = Boolean(body.isEdit);\n        if (isQtEdit && !roleAllowed_(role, ['Admin', 'Manager'])) {\n          return forbidden_('Only Admin or Manager can edit saved quotations.');\n        }\n        var qSheet = ensureSheet_(ss, TABS.QUOTATIONS, QUOTATION_HEADERS);\n        var origQtNo = String(body.originalQuotationNo || qt.quotationNo || '').trim();\n        var targetQtNo = String(qt.quotationNo || '').trim();\n        var qRows = qSheet.getDataRange().getValues();\n        var existingQt = {};\n        for (var qx = 1; qx \u003c qRows.length; qx++) {\n          var qv = String(qRows[qx][0] || '').trim();\n          if (qv) existingQt[qv] = true;\n        }\n        if (!isQtEdit) {\n          if (!targetQtNo || existingQt[targetQtNo]) {\n            var qtPrefix = body.prefix || 'QT/26-27/';\n            targetQtNo = getNextInvoiceNoLocked_(qSheet, qtPrefix, body.startNumber || 1);\n          }\n        } else {\n          for (var qd = qRows.length - 1; qd >= 1; qd--) {\n            var hq = String(qRows[qd][0] || '').trim();\n            if (hq === targetQtNo || hq === origQtNo) qSheet.deleteRow(qd + 1);\n          }\n        }\n\n        qSheet.appendRow([\n          targetQtNo,\n          qt.date || '',\n          qt.validUntil || '',\n          qt.mode === 'b2b' ? 'b2b' : 'b2c',\n          qt.customerName || '',\n          qt.customerPhone || '',\n          qt.customerAddress || '',\n          qt.customerGstin || '',\n          qt.placeOfSupply || 'Andhra Pradesh (37)',\n          Number((Number(qt.grandTotal) || 0).toFixed(2)),\n          qt.notes || '',\n          JSON.stringify(qt.items || []),\n        ]);\n        return json_({ ok: true, quotationNo: targetQtNo });\n      }\n\n      if (action === 'deleteQuotation') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can delete quotations.');\n        var delQtNo = String(body.quotationNo || '').trim();\n        if (!delQtNo) return json_({ ok: false, error: 'Missing Quotation No' });\n        var qDelSheet = ensureSheet_(ss, TABS.QUOTATIONS, QUOTATION_HEADERS);\n        var qDelRows = qDelSheet.getDataRange().getValues();\n        for (var qdi = qDelRows.length - 1; qdi >= 1; qdi--) {\n          if (String(qDelRows[qdi][0] || '').trim() === delQtNo) qDelSheet.deleteRow(qdi + 1);\n        }\n        return json_({ ok: true, deletedQuotationNo: delQtNo });\n      }\n\n      if (action === 'saveB2BPricelist') {\n        if (!roleAllowed_(role, ['Admin', 'Manager'])) return forbidden_('Only Admin or Manager can update the B2B Price List.');\n        var tiers = body.tiers || [];\n        var tSheet = ensureSheet_(ss, TABS.B2B_PRICELIST, B2B_PRICELIST_HEADERS);\n        if (tSheet.getLastRow() > 1) {\n          tSheet.getRange(2, 1, tSheet.getLastRow() - 1, B2B_PRICELIST_HEADERS.length).clearContent();\n        }\n        if (tiers.length > 0) {\n          var tBatch = tiers.map(function (t) {\n            return [\n              String(t.sku || '').trim(),\n              Number(t.minQty) || 1,\n              t.maxQty === null || t.maxQty === undefined || t.maxQty === '' ? '' : Number(t.maxQty),\n              Number((Number(t.b2bRateExcl) || 0).toFixed(2)),\n            ];\n          });\n          tSheet.getRange(2, 1, tBatch.length, B2B_PRICELIST_HEADERS.length).setValues(tBatch);\n        }\n        return json_({ ok: true, b2bPricelist: readB2BPricelist_(ss) });\n      }\n\n      return json_({ ok: false, error: 'Unknown POST action: ' + action });\n    } finally {\n      lock.releaseLock();\n    }\n  } catch (err) {\n    return json_({ ok: false, error: String(err && err.message ? err.message : err) });\n  }\n}\n";
 
-const STORE = { s:'rse_s_v4' };
+const STORE = { s:'rse_s_v4', auth:'rse_auth_session_v1', held:'rse_held_bills_v1', scanMute:'rse_scan_sound_muted' };
+function loadScanMuted(){
+  try{ return localStorage.getItem(STORE.scanMute) === 'true'; }catch(e){ return false; }
+}
+function saveScanMuted(m){
+  try{ localStorage.setItem(STORE.scanMute, m ? 'true' : 'false'); }catch(e){}
+}
+let _scanAudioCtx = null;
+function getScanAudioCtx(){
+  try{
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if(!Ctx) return null;
+    if(!_scanAudioCtx) _scanAudioCtx = new Ctx();
+    if(_scanAudioCtx.state === 'suspended') _scanAudioCtx.resume().catch(()=>{});
+    return _scanAudioCtx;
+  }catch(e){ return null; }
+}
+function playScanBeep(){
+  if(S.scanMuted) return;
+  const ctx = getScanAudioCtx(); if(!ctx) return;
+  try{
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = 'sine'; osc.frequency.setValueAtTime(1120, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.18, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.1);
+  }catch(e){}
+}
+function playScanErrorBuzz(){
+  if(S.scanMuted) return;
+  const ctx = getScanAudioCtx(); if(!ctx) return;
+  try{
+    const start = ctx.currentTime;
+    [0, 0.155].forEach(off => {
+      const t0 = start + off;
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(190, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.12, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.105);
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + 0.11);
+    });
+  }catch(e){}
+}
+function toggleScanMute(){
+  S.scanMuted = !S.scanMuted;
+  saveScanMuted(S.scanMuted);
+  render();
+}
+let _qrScanner = null;
+let _qrHandled = false;
+let _qrTarget = 'pos';
+function loadHtml5QrcodeLib(){
+  if(window.Html5Qrcode) return Promise.resolve(window.Html5Qrcode);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src*="html5-qrcode"]');
+    if(existing){
+      const t0 = Date.now();
+      const iv = setInterval(()=>{
+        if(window.Html5Qrcode){ clearInterval(iv); resolve(window.Html5Qrcode); }
+        else if(Date.now() - t0 >= 7000){ clearInterval(iv); reject(new Error('Camera scanner library failed to load. Check your internet connection.')); }
+      }, 100);
+      return;
+    }
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    sc.async = true;
+    sc.onload = () => window.Html5Qrcode ? resolve(window.Html5Qrcode) : reject(new Error('Scanner library failed to initialize.'));
+    sc.onerror = () => reject(new Error('Could not load scanner library from CDN.'));
+    document.head.appendChild(sc);
+  });
+}
+function stopCameraScanner(){
+  const inst = _qrScanner;
+  _qrScanner = null;
+  if(!inst) return Promise.resolve();
+  return Promise.resolve()
+    .then(()=>inst.stop())
+    .catch(()=>{})
+    .then(()=>{ try{ inst.clear(); }catch(e){} });
+}
+function closeScannerModal(){
+  const modal = document.getElementById('scan-modal');
+  if(modal) modal.classList.add('hidden');
+  stopCameraScanner();
+}
+function fmtCamErr(err){
+  const s = String((err && err.message) || err || '').toLowerCase();
+  if(s.includes('notallowed') || s.includes('permission') || s.includes('denied')) return 'Camera permission was denied. Please allow camera access in browser settings and try again.';
+  if(s.includes('notfound') || s.includes('no camera') || s.includes('requested device')) return 'No camera was detected on this device.';
+  if(s.includes('notreadable') || s.includes('in use') || s.includes('trackstart')) return 'Camera is in use by another app or tab. Close it and try again.';
+  if(s.includes('secure') || s.includes('https') || s.includes('mediadevices')) return 'Camera scanning requires a secure HTTPS connection (or localhost).';
+  return String((err && err.message) || err || 'Unable to start the camera barcode scanner.');
+}
+function openBarcodeScanner(target){
+  if(target === 'pos' && S.invLocked) return;
+  _qrTarget = target || 'pos';
+  _qrHandled = false;
+  const modal = document.getElementById('scan-modal');
+  if(!modal) return;
+  const titleText = _qrTarget === 'inventory' ? 'Scan Barcode to Search Inventory' : 'Scan Barcode to Add Item';
+  modal.innerHTML = `<div class="bg-white rounded-lg border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+      <div class="flex items-center gap-2 text-sm font-bold text-slate-900">
+        <svg class="w-4 h-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span>${titleText}</span>
+      </div>
+      <button type="button" onclick="closeScannerModal()" class="p-1 text-slate-500 hover:text-slate-900 rounded text-base leading-none">&times;</button>
+    </div>
+    <div class="p-4 space-y-3">
+      <div id="scan-status" class="py-8 text-center text-xs text-slate-600">${SPIN}Starting rear camera...</div>
+      <div id="scan-err" class="hidden p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-800"></div>
+      <div id="html5-qrcode-reader" class="w-full overflow-hidden rounded-md bg-black min-h-[220px]"></div>
+      <p id="scan-hint" class="hidden text-[11px] text-slate-500 text-center">Point the rear camera at a barcode or QR code. It will scan and close automatically.</p>
+      <div class="flex justify-end"><button type="button" onclick="closeScannerModal()" class="h-9 px-4 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md">Cancel</button></div>
+    </div>
+  </div>`;
+  modal.onclick = (ev) => { if(ev.target === modal) closeScannerModal(); };
+  modal.classList.remove('hidden');
+  const setErr = (msg) => {
+    const st = document.getElementById('scan-status');
+    const er = document.getElementById('scan-err');
+    const rd = document.getElementById('html5-qrcode-reader');
+    const hn = document.getElementById('scan-hint');
+    if(st) st.classList.add('hidden');
+    if(hn) hn.classList.add('hidden');
+    if(rd) rd.classList.add('hidden');
+    if(er){ er.textContent = msg; er.classList.remove('hidden'); }
+  };
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    setErr('Camera access is unavailable in this browser or requires a secure HTTPS connection.');
+    return;
+  }
+  loadHtml5QrcodeLib().then(Html5Qrcode => {
+    if(modal.classList.contains('hidden')) return;
+    const inst = new Html5Qrcode('html5-qrcode-reader');
+    _qrScanner = inst;
+    return inst.start(
+      { facingMode: 'environment' },
+      {
+        fps: 10,
+        qrbox: (vw, vh) => {
+          const minEdge = Math.min(vw, vh);
+          return { width: Math.max(180, Math.min(300, Math.floor(vw * 0.8))), height: Math.max(110, Math.min(200, Math.floor(minEdge * 0.55))) };
+        }
+      },
+      (decodedText) => {
+        if(_qrHandled) return;
+        const clean = String(decodedText || '').trim();
+        if(!clean) return;
+        _qrHandled = true;
+        const target = _qrTarget;
+        closeScannerModal();
+        if(target === 'inventory'){
+          S.searchProd = clean;
+          const q = clean.toLowerCase();
+          const hasMatch = S.products.some(p => (p.sku||'').toLowerCase().includes(q) || (p.name||'').toLowerCase().includes(q) || (p.hsn||'').toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q));
+          if(hasMatch) playScanBeep(); else playScanErrorBuzz();
+          render();
+        } else {
+          lookupAndAddByBarcode(clean);
+        }
+      },
+      () => {}
+    ).then(()=>{
+      const st = document.getElementById('scan-status');
+      const hn = document.getElementById('scan-hint');
+      if(st) st.classList.add('hidden');
+      if(hn) hn.classList.remove('hidden');
+    });
+  }).catch(err => {
+    stopCameraScanner();
+    setErr(fmtCamErr(err));
+  });
+}
+function loadHeldBills(){
+  try{
+    const raw = sessionStorage.getItem(STORE.held);
+    if(!raw) return [];
+    const p = JSON.parse(raw);
+    return Array.isArray(p) ? p : [];
+  }catch(e){ return []; }
+}
+function saveHeldBills(){
+  try{
+    if(!S.heldBills || !S.heldBills.length) sessionStorage.removeItem(STORE.held);
+    else sessionStorage.setItem(STORE.held, JSON.stringify(S.heldBills));
+  }catch(e){}
+}
 const ROLE_TABS = {
   Admin: ['pos','quotations','bills','reports','inventory','customers','settings'],
   Manager: ['pos','quotations','bills','reports','inventory','customers'],
@@ -44,12 +239,93 @@ const ROLE_TABS = {
   Sales: ['pos','quotations','customers'],
   Inventory: ['inventory'],
 };
-// Session token and authenticated business data live strictly in JS memory (never written to localStorage)
-let SESSION_TOKEN = '';
-let AUTH_USER = null;
+const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes (1,800,000 ms)
+const IDLE_EXPIRED_MSG = 'Session expired due to 30 minutes of inactivity.';
+function saveAuthSession(token, user){
+  try{
+    localStorage.removeItem(STORE.auth);
+    if(!token || !user || !user.username || !ROLE_TABS[user.role]) return;
+    sessionStorage.setItem(STORE.auth, JSON.stringify({
+      token,
+      user: { username: user.username, role: user.role, displayName: user.displayName || '' },
+      loginAt: new Date().toISOString(),
+      lastActivityAt: Date.now()
+    }));
+  }catch(e){}
+}
+function touchAuthActivity(){
+  try{
+    const raw = sessionStorage.getItem(STORE.auth);
+    if(!raw) return;
+    const p = JSON.parse(raw);
+    if(!p || typeof p.token !== 'string' || !p.token.trim()) return;
+    p.lastActivityAt = Date.now();
+    sessionStorage.setItem(STORE.auth, JSON.stringify(p));
+  }catch(e){}
+}
+function clearAuthSession(){
+  try{
+    sessionStorage.removeItem(STORE.auth);
+    localStorage.removeItem(STORE.auth);
+  }catch(e){}
+}
+function loadAuthSession(){
+  try{
+    localStorage.removeItem(STORE.auth);
+    const raw = sessionStorage.getItem(STORE.auth);
+    if(!raw) return { session:null, expiredToken:'', expiredMsg:'' };
+    const p = JSON.parse(raw);
+    if(!p || typeof p.token !== 'string' || !p.token.trim() || !p.user || !p.user.username || !ROLE_TABS[p.user.role]){
+      sessionStorage.removeItem(STORE.auth);
+      return { session:null, expiredToken:'', expiredMsg:'' };
+    }
+    const lastAct = (typeof p.lastActivityAt === 'number' && isFinite(p.lastActivityAt)) ? p.lastActivityAt : Date.now();
+    if(Date.now() - lastAct >= INACTIVITY_TIMEOUT_MS){
+      const oldToken = p.token;
+      sessionStorage.removeItem(STORE.auth);
+      return { session:null, expiredToken:oldToken, expiredMsg:IDLE_EXPIRED_MSG };
+    }
+    p.lastActivityAt = Date.now();
+    sessionStorage.setItem(STORE.auth, JSON.stringify(p));
+    return { session:p, expiredToken:'', expiredMsg:'' };
+  }catch(e){ return { session:null, expiredToken:'', expiredMsg:'' }; }
+}
+const _authInit = loadAuthSession();
+let SESSION_TOKEN = _authInit.session ? _authInit.session.token : '';
+let AUTH_USER = _authInit.session ? _authInit.session.user : null;
+let _idleTimer = null;
+let _lastActivityWrite = Date.now();
+function stopIdleTimer(){
+  if(_idleTimer){ clearTimeout(_idleTimer); _idleTimer = null; }
+}
+function triggerIdleLogout(){
+  if(!AUTH_USER) return;
+  const token = SESSION_TOKEN;
+  const gasUrl = (S.settings.gasWebAppUrl || '').trim();
+  clearAuthData(IDLE_EXPIRED_MSG);
+  render();
+  if(token && gasUrl){
+    void apiPost({ action:'logout', token }, false);
+  }
+}
+function resetIdleTimer(){
+  if(!AUTH_USER) return;
+  stopIdleTimer();
+  _idleTimer = setTimeout(triggerIdleLogout, INACTIVITY_TIMEOUT_MS);
+  const now = Date.now();
+  if(now - _lastActivityWrite >= 15000){
+    _lastActivityWrite = now;
+    touchAuthActivity();
+  }
+}
+function bindIdleListeners(){
+  const evts = ['mousemove','mousedown','click','keydown','scroll','touchstart','pointerdown'];
+  evts.forEach(ev => window.addEventListener(ev, resetIdleTimer, { passive:true }));
+}
+bindIdleListeners();
 const savedMeta = JSON.parse(localStorage.getItem(STORE.s) || 'null') || {};
 const S = {
-  tab: 'pos',
+  tab: (AUTH_USER && ROLE_TABS[AUTH_USER.role]) ? ROLE_TABS[AUTH_USER.role][0] : 'pos',
   settings: Object.assign({}, DEFAULT_SETTINGS, {
     businessName: savedMeta.businessName || DEFAULT_SETTINGS.businessName,
     gasWebAppUrl: savedMeta.gasWebAppUrl || DEFAULT_SETTINGS.gasWebAppUrl || '',
@@ -65,7 +341,7 @@ const S = {
   users: [],
   usersErr: '',
   loginErr: '',
-  loginMsg: '',
+  loginMsg: _authInit.expiredMsg || '',
   settingsSheetMsg: '',
   settingsSheetOk: false,
   invoiceNo: '',
@@ -78,6 +354,7 @@ const S = {
   paymentMade: '',
   notes: DEFAULT_SETTINGS.defaultNotes || '',
   cart: [],
+  heldBills: loadHeldBills(),
   saveOnPrint: true,
   thermalWidth: '80mm',
   searchBill: '',
@@ -99,6 +376,7 @@ const S = {
   qtValidUntil: new Date().toISOString().slice(0,10),
   posSearch: '',
   posSearchOpen: false,
+  scanMuted: loadScanMuted(),
   qtCust: { name:'', phone:'', address:'', gstin:'', pos: DEFAULT_SETTINGS.homeState || 'Andhra Pradesh (37)' },
   qtMatchedCust: '',
   qtNotes: '',
@@ -141,15 +419,19 @@ async function fetchTimeout(url, opts){
   finally{ if(t) clearTimeout(t); }
 }
 function clearAuthData(msg){
+  stopIdleTimer();
+  clearAuthSession();
   SESSION_TOKEN = '';
   AUTH_USER = null;
   S.products = []; S.customers = []; S.bills = []; S.creditNotes = []; S.quotations = []; S.b2bPricelist = []; S.users = [];
-  S.cart = []; S.invLocked = null; S.qtLocked = null; S.cnLocked = null; S.cnDraft = null; S.userDraft = null;
+  S.cart = []; S.heldBills = []; saveHeldBills(); S.invLocked = null; S.qtLocked = null; S.cnLocked = null; S.cnDraft = null; S.userDraft = null;
   S.loginErr = '';
   S.loginMsg = msg || '';
   document.getElementById('print-modal').classList.add('hidden');
   document.getElementById('cn-modal').classList.add('hidden');
   document.getElementById('user-modal').classList.add('hidden');
+  document.getElementById('held-modal').classList.add('hidden');
+  closeScannerModal();
 }
 async function apiPost(payload, includeToken=true){
   const url = (S.settings.gasWebAppUrl||'').trim();
@@ -317,6 +599,127 @@ function resetBill(){
   S.paymentMethod = 'HDFC SmartHub Vyapar';
   S.paymentMade = ''; S.notes = S.settings.defaultNotes || ''; S.cart = [];
 }
+window.addEventListener('beforeunload', (e) => {
+  if(AUTH_USER && S.cart.length > 0 && !S.invLocked){
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  }
+});
+function holdCurrentBill(){
+  if(S.invLocked || S.busy.bill || !S.cart.length) return;
+  const b = calc();
+  const parked = {
+    id: 'hold-' + Date.now() + '-' + Math.random().toString(36).slice(2,6),
+    heldAt: new Date().toISOString(),
+    customer: Object.assign({}, S.customer),
+    cart: S.cart.map(item => Object.assign({}, item)),
+    terms: S.terms,
+    paymentMethod: S.paymentMethod || 'HDFC SmartHub Vyapar',
+    paymentMade: S.paymentMade || '',
+    notes: S.notes || '',
+    invoiceDate: S.date,
+    itemCount: S.cart.length,
+    totalAmount: r2(b.totals.grandTotal)
+  };
+  S.heldBills = [parked, ...(S.heldBills || [])];
+  saveHeldBills();
+  const cname = (parked.customer.name || '').trim() || 'Walk-in Customer';
+  resetBill();
+  toast('Bill parked (' + cname + ').');
+  render();
+}
+function openHeldModal(){
+  renderHeldModal();
+  document.getElementById('held-modal').classList.remove('hidden');
+}
+function closeHeldModal(){
+  document.getElementById('held-modal').classList.add('hidden');
+}
+function fmtHeldTime(iso){
+  try{
+    const d = new Date(iso);
+    if(isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+  }catch(e){ return ''; }
+}
+function renderHeldModal(){
+  const el = document.getElementById('held-modal');
+  if(!el) return;
+  const list = S.heldBills || [];
+  const rows = list.length===0
+    ? '<div class="py-10 text-center text-sm text-slate-500">No held bills right now.</div>'
+    : list.map(h => `<div class="p-3 bg-slate-50 border border-slate-200 rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="min-w-0">
+          <div class="text-sm font-semibold text-slate-900 truncate">${esc((h.customer && h.customer.name && h.customer.name.trim()) ? h.customer.name.trim() : 'Walk-in Customer')}</div>
+          <div class="text-xs text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>${h.itemCount} ${h.itemCount===1?'item':'items'}</span>
+            <span>&middot;</span>
+            <span class="font-mono font-semibold text-slate-900">${inr(h.totalAmount)}</span>
+            <span>&middot;</span>
+            <span class="font-mono text-slate-500">${esc(fmtHeldTime(h.heldAt))}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="resumeHeldBill('${esc(h.id)}')" class="h-8 px-3 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded">Resume</button>
+          <button type="button" onclick="deleteHeldBill('${esc(h.id)}')" class="h-8 px-2.5 text-xs font-medium text-rose-700 bg-white border border-rose-200 hover:bg-rose-50 rounded">Delete</button>
+        </div>
+      </div>`).join('');
+  el.innerHTML = `<div class="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+      <div class="text-sm font-bold text-slate-900">Held Bills (${list.length})</div>
+      <button type="button" onclick="closeHeldModal()" class="p-1 text-slate-500 hover:text-slate-900 rounded text-base leading-none">&times;</button>
+    </div>
+    <div class="p-4 max-h-[65vh] overflow-y-auto space-y-2.5">${rows}</div>
+  </div>`;
+}
+function resumeHeldBill(id){
+  const list = S.heldBills || [];
+  const target = list.find(h => h.id === id);
+  if(!target) return;
+  let autoParked = null;
+  if(S.cart.length > 0 && !S.invLocked){
+    const cur = calc();
+    autoParked = {
+      id: 'hold-' + Date.now() + '-' + Math.random().toString(36).slice(2,6),
+      heldAt: new Date().toISOString(),
+      customer: Object.assign({}, S.customer),
+      cart: S.cart.map(item => Object.assign({}, item)),
+      terms: S.terms,
+      paymentMethod: S.paymentMethod || 'HDFC SmartHub Vyapar',
+      paymentMade: S.paymentMade || '',
+      notes: S.notes || '',
+      invoiceDate: S.date,
+      itemCount: S.cart.length,
+      totalAmount: r2(cur.totals.grandTotal)
+    };
+  }
+  const rest = list.filter(h => h.id !== id);
+  S.heldBills = autoParked ? [autoParked, ...rest] : rest;
+  saveHeldBills();
+  S.editingNo = null;
+  S.invLocked = null;
+  S.matchedCust = '';
+  S.invoiceNo = nextNo(S.settings.defaultPrefix||'INV/26-27/', S.settings.invStartNumber||1);
+  S.date = target.invoiceDate || new Date().toISOString().slice(0,10);
+  S.customer = Object.assign({ name:'', phone:'', billTo:'', shipTo:'', gstin:'', pos: S.settings.homeState || 'Andhra Pradesh (37)' }, target.customer || {});
+  S.cart = (target.cart || []).map(item => Object.assign({}, item));
+  S.terms = target.terms || S.settings.defaultTerms || 'Due on Receipt';
+  S.paymentMethod = target.paymentMethod || 'HDFC SmartHub Vyapar';
+  S.paymentMade = target.paymentMade || '';
+  S.notes = target.notes || S.settings.defaultNotes || '';
+  closeHeldModal();
+  const cname = (target.customer && target.customer.name && target.customer.name.trim()) ? target.customer.name.trim() : 'Walk-in Customer';
+  toast('Resumed bill for ' + cname + (autoParked ? ' (previous cart parked)' : '') + '.');
+  render();
+}
+function deleteHeldBill(id){
+  S.heldBills = (S.heldBills || []).filter(h => h.id !== id);
+  saveHeldBills();
+  toast('Removed held bill.');
+  renderHeldModal();
+  render();
+}
 function resetQt(){
   S.qtEditingNo = null;
   S.qtLocked = null;
@@ -380,6 +783,30 @@ async function testSettingsSheetUrl(){
   render();
 }
 
+function setLoginInlineState(busy, errText){
+  const btn = document.getElementById('login-submit-btn');
+  const uEl = document.getElementById('login-user');
+  const pEl = document.getElementById('login-pass');
+  const errEl = document.getElementById('login-err-box');
+  const msgEl = document.getElementById('login-msg-box');
+  if(btn){
+    btn.disabled = !!busy;
+    btn.innerHTML = busy ? (SPIN + 'Signing in...') : 'Sign In';
+  }
+  if(uEl) uEl.readOnly = !!busy;
+  if(pEl) pEl.readOnly = !!busy;
+  if(msgEl && (busy || errText)) msgEl.classList.add('hidden');
+  if(errEl){
+    if(errText){
+      errEl.textContent = errText;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+}
+
 async function doLogin(e){
   if(e) e.preventDefault();
   if(S.busy.login) return false;
@@ -388,36 +815,49 @@ async function doLogin(e){
   const username = uEl ? uEl.value.trim() : '';
   const password = pEl ? pEl.value : '';
   const gasUrl = (S.settings.gasWebAppUrl || '').trim();
-  if(!gasUrl){ S.loginErr = 'Unable to connect right now. Please contact your administrator.'; render(); return false; }
-  if(!username || !password){ S.loginErr = 'Enter both username and password.'; render(); return false; }
-  S.busy.login = true; S.loginErr = ''; S.loginMsg = ''; render();
+  if(!gasUrl){ S.loginErr = 'Unable to connect right now. Please contact your administrator.'; setLoginInlineState(false, S.loginErr); return false; }
+  if(!username || !password){ S.loginErr = 'Enter both username and password.'; setLoginInlineState(false, S.loginErr); return false; }
+  // Lock button & keep field values intact without calling render() (prevents form flicker / clearing)
+  S.busy.login = true; S.loginErr = ''; S.loginMsg = '';
+  setLoginInlineState(true, '');
+  let ok = false;
   try{
     const data = await apiPost({ action:'login', username, password }, false);
     if(data.ok && data.token && data.user){
+      ok = true;
       SESSION_TOKEN = data.token;
       AUTH_USER = data.user;
+      saveAuthSession(data.token, data.user);
+      _lastActivityWrite = Date.now();
+      resetIdleTimer();
       const allowed = ROLE_TABS[AUTH_USER.role] || ['pos'];
       S.tab = allowed[0];
       S.qtView = canCreateSales() ? 'new' : 'saved';
+      S.busy.login = false;
       if(pEl) pEl.value = '';
-      await syncFromSheet();
+      render();
+      void syncFromSheet();
       if(isAdmin()) void loadUsers();
     } else {
       S.loginErr = (data && data.error) || 'Invalid username or password.';
     }
   }finally{
-    S.busy.login = false;
-    render();
+    if(!ok){
+      S.busy.login = false;
+      setLoginInlineState(false, S.loginErr);
+    }
   }
   return false;
 }
 
 async function doLogout(){
-  if(SESSION_TOKEN && S.settings.gasWebAppUrl){
-    await apiPost({ action:'logout', token: SESSION_TOKEN }, false);
-  }
+  const token = SESSION_TOKEN;
+  const gasUrl = (S.settings.gasWebAppUrl || '').trim();
   clearAuthData('Signed out successfully.');
   render();
+  if(token && gasUrl){
+    await apiPost({ action:'logout', token }, false);
+  }
 }
 
 function renderLoginHtml(){
@@ -429,17 +869,17 @@ function renderLoginHtml(){
         <p class="text-xs text-slate-500 mt-1">Sign in with your account to access POS &amp; GST Billing</p>
       </div>
       <form onsubmit="return doLogin(event)" autocomplete="off" class="p-6 space-y-4">
-        ${S.loginMsg && !S.loginErr ? `<div class="text-xs px-3 py-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900">${esc(S.loginMsg)}</div>` : ''}
-        ${S.loginErr ? `<div role="alert" class="text-xs px-3 py-2.5 rounded-md bg-red-50 border border-red-200 text-red-700">${esc(S.loginErr)}</div>` : ''}
+        <div id="login-msg-box" class="${S.loginMsg && !S.loginErr ? '' : 'hidden '}text-xs px-3 py-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900">${esc(S.loginMsg||'')}</div>
+        <div id="login-err-box" role="alert" class="${S.loginErr ? '' : 'hidden '}text-xs px-3 py-2.5 rounded-md bg-red-50 border border-red-200 text-red-700">${esc(S.loginErr||'')}</div>
         <div>
           <label for="login-user" class="block text-xs font-semibold text-slate-700 mb-1">Username</label>
-          <input id="login-user" name="pos-username" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter username" class="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:border-blue-600" />
+          <input id="login-user" name="pos-username" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter username" class="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:border-blue-600 read-only:opacity-75" />
         </div>
         <div>
           <label for="login-pass" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-          <input id="login-pass" name="pos-password" type="password" required autocomplete="new-password" placeholder="Enter password" class="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:border-blue-600" />
+          <input id="login-pass" name="pos-password" type="password" required autocomplete="new-password" placeholder="Enter password" class="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:border-blue-600 read-only:opacity-75" />
         </div>
-        <button type="submit" ${S.busy.login?'disabled':''} class="w-full h-10 inline-flex items-center justify-center text-sm font-semibold text-white bg-[#0a0a0a] hover:bg-[#262626] disabled:bg-slate-300 rounded-md transition-colors">${S.busy.login?SPIN+'Signing in...':'Sign In'}</button>
+        <button id="login-submit-btn" type="submit" ${S.busy.login?'disabled':''} class="w-full h-10 inline-flex items-center justify-center text-sm font-semibold text-white bg-[#0a0a0a] hover:bg-[#262626] disabled:bg-slate-300 rounded-md transition-colors">${S.busy.login?SPIN+'Signing in...':'Sign In'}</button>
       </form>
     </div>
   </div>`;
@@ -614,7 +1054,7 @@ function render(){
           <div class="min-w-0"><label class="block text-[11px] font-semibold mb-1">Date · ${esc(monthYearOf(S.date))}</label><input type="date" value="${S.date}" onchange="S.date=this.value;render()" class="h-9 w-full lg:w-auto px-2 text-sm font-mono border border-slate-300 rounded bg-white" /></div>
           <div class="min-w-0"><label class="block text-[11px] font-semibold mb-1">Place of Supply</label><select onchange="S.customer.pos=this.value;render()" class="h-9 w-full lg:w-auto px-2 text-sm border border-slate-300 rounded bg-white">${STATES.map(x=>`<option ${S.customer.pos===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
         </div>
-        <div class="flex flex-wrap items-center gap-3 text-xs"><span class="font-medium ${intra?'text-emerald-700':'text-blue-700'}">${intra?'Intra-State (CGST + SGST)':'Inter-State (IGST)'}</span><button onclick="resetBill();render()" class="h-8 px-3 rounded ${S.invLocked?'font-semibold text-white bg-emerald-700':'border border-slate-300 bg-white'}">${S.invLocked?'New Bill':'Clear'}</button></div>
+        <div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-medium mr-1 ${intra?'text-emerald-700':'text-blue-700'}">${intra?'Intra-State (CGST + SGST)':'Inter-State (IGST)'}</span><button type="button" ${(S.invLocked||S.busy.bill||!S.cart.length)?'disabled':''} onclick="holdCurrentBill()" class="h-8 px-3 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-medium disabled:opacity-40 whitespace-nowrap">Hold Bill</button><button type="button" onclick="openHeldModal()" class="h-8 px-3 rounded border ${(S.heldBills&&S.heldBills.length)?'border-blue-300 bg-blue-50 text-blue-800 font-semibold':'border-slate-300 bg-white text-slate-700'} whitespace-nowrap">Held Bills (${(S.heldBills||[]).length})</button><button type="button" onclick="toggleScanMute()" title="${S.scanMuted?'Scan sound muted (click to unmute)':'Scan sound on (click to mute)'}" aria-label="${S.scanMuted?'Unmute scan sound':'Mute scan sound'}" class="h-8 w-8 inline-flex items-center justify-center rounded border ${S.scanMuted?'border-slate-300 bg-slate-100 text-slate-400':'border-blue-200 bg-blue-50 text-blue-700'} shrink-0">${S.scanMuted?'<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>':'<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'}</button><button onclick="resetBill();render()" class="h-8 px-3 rounded ${S.invLocked?'font-semibold text-white bg-emerald-700':'border border-slate-300 bg-white'}">${S.invLocked?'New Bill':'Clear'}</button></div>
       </div>
       <div class="p-4 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
         <select onchange="const c=S.customers[this.value];if(c){S.matchedCust=c.name;S.customer={name:c.name,phone:c.phone,billTo:c.billToAddress,shipTo:c.shipToAddress,gstin:c.gstin,pos:c.state};render()}" class="w-full h-9 px-2 text-xs border border-slate-300 rounded bg-slate-50"><option value="">Saved customer...</option>${S.customers.map((c,i)=>`<option value="${i}">${esc(c.name)}</option>`).join('')}</select>
@@ -630,7 +1070,10 @@ function render(){
           <button type="button" title="Browse products" onmousedown="event.preventDefault();S.posSearchOpen=!S.posSearchOpen;renderPosProdList()" class="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded text-slate-500 hover:bg-slate-200/70">▾</button>
           <div id="pos-prod-dd" class="${S.posSearchOpen?'':'hidden '}absolute left-0 right-0 top-[44px] bg-white border border-slate-300 rounded-md shadow-lg max-h-72 overflow-y-auto z-40 divide-y divide-slate-100"></div>
         </div>
-        <button onclick="S.cart.push({sku:'',name:'',description:'',hsn:'',taxRate:18,unitPriceIncl:0,qty:1,discountType:'amount',discountValue:0});render()" class="h-10 px-3.5 text-xs font-semibold border border-slate-300 rounded-md bg-white hover:bg-slate-50 shrink-0 whitespace-nowrap">+ Custom Item</button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" ${S.invLocked?'disabled':''} onclick="openBarcodeScanner('pos')" title="Scan barcode with camera" aria-label="Scan barcode with camera" class="h-10 w-10 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 disabled:opacity-45 rounded-md shrink-0 whitespace-nowrap"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="hidden sm:inline">Scan</span></button>
+          <button onclick="S.cart.push({sku:'',name:'',description:'',hsn:'',taxRate:18,unitPriceIncl:0,qty:1,discountType:'amount',discountValue:0});render()" class="h-10 px-3.5 text-xs font-semibold border border-slate-300 rounded-md bg-white hover:bg-slate-50 shrink-0 whitespace-nowrap">+ Custom Item</button>
+        </div>
       </div>
       <div class="hidden lg:block overflow-x-auto"><table class="w-full text-left border-collapse min-w-[1000px]">
         <thead class="bg-slate-50 border-b text-[11px] font-semibold"><tr>
@@ -697,9 +1140,9 @@ function render(){
           </div>
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <button ${(S.invLocked||S.busy.bill||!S.cart.length)?'disabled':''} onclick="submitBill(null)" class="h-10 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Saving...':'Save Invoice'}</button>
-            <button ${!S.invLocked&&S.busy.bill?'disabled':''} onclick="submitBill('thermal')" class="h-10 text-xs font-semibold text-white bg-slate-900 disabled:bg-slate-300 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Generating...':'Thermal Receipt'}</button>
-            <button ${!S.invLocked&&S.busy.bill?'disabled':''} onclick="submitBill('a4')" class="h-10 text-xs font-semibold text-white bg-blue-700 disabled:bg-slate-300 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Generating...':'A4 Tax Invoice'}</button>
-            <button ${!S.invLocked&&S.busy.bill?'disabled':''} onclick="submitBill('a5')" class="h-10 text-xs font-semibold border border-slate-300 bg-white disabled:opacity-40 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Generating...':'A5 Tax Invoice'}</button>
+            <button ${!S.invLocked&&S.busy.bill?'disabled':''} onclick="submitBill('thermal')" class="h-10 text-xs font-semibold text-white bg-slate-900 disabled:bg-slate-300 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Saving...':'Thermal Receipt'}</button>
+            <button ${!S.invLocked&&S.busy.bill?'disabled':''} onclick="submitBill('a4')" class="h-10 text-xs font-semibold text-white bg-blue-700 disabled:bg-slate-300 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Saving...':'A4 Tax Invoice'}</button>
+            <button ${!S.invLocked&&S.busy.bill?'disabled':''} onclick="submitBill('a5')" class="h-10 text-xs font-semibold border border-slate-300 bg-white disabled:opacity-40 rounded whitespace-nowrap">${S.busy.bill&&!S.invLocked?SPIN+'Saving...':'A5 Tax Invoice'}</button>
           </div>
         </div>
       </div>
@@ -820,7 +1263,10 @@ function render(){
       <div class="p-4 border-b flex flex-col sm:flex-row sm:justify-between gap-2 sm:items-center">
         <div class="font-bold">Inventory (${S.products.length})</div>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <input value="${esc(S.searchProd)}" oninput="S.searchProd=this.value;render()" placeholder="Search SKU/Name/HSN..." class="h-8 px-2.5 text-xs border rounded w-full sm:w-52" />
+          <div class="flex items-center gap-1.5 w-full sm:w-auto">
+            <input value="${esc(S.searchProd)}" oninput="S.searchProd=this.value;render()" placeholder="Search SKU/Name/HSN..." class="h-8 px-2.5 text-xs border rounded flex-1 sm:w-52 min-w-0" />
+            <button type="button" onclick="openBarcodeScanner('inventory')" title="Scan barcode to search inventory" aria-label="Scan barcode to search inventory" class="h-8 w-8 inline-flex items-center justify-center rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
+          </div>
           <label class="h-8 px-3 text-xs border rounded bg-slate-50 inline-flex items-center cursor-pointer">Import CSV<input type="file" accept=".csv" onchange="importCsv(this)" class="hidden" /></label>
           <button onclick="addProductPrompt()" class="h-8 px-3 text-xs font-semibold text-white bg-blue-700 rounded">+ Add Product</button>
         </div>
@@ -992,14 +1438,43 @@ function renderQuickItemsList(){
   grid.innerHTML = renderQuickItemsInner(list, cartQtyMap);
 }
 
-function addPosProduct(sku){
+function addPosProduct(sku, fromScan){
   const p = S.products.find(x=>x.sku===sku);
-  if(!p) return;
+  if(!p){ playScanErrorBuzz(); toast('Product not found.', true); return; }
+  if(fromScan && (+p.stockQty||0) <= 0){
+    playScanErrorBuzz();
+    toast(p.name + ' is out of stock (0 available).', true);
+    S.posSearch = '';
+    S.posSearchOpen = false;
+    render();
+    return;
+  }
   const ex = S.cart.find(r=>r.sku && r.sku===p.sku);
   if(ex) ex.qty += 1;
   else S.cart.push({sku:p.sku,name:p.name,description:p.description,hsn:p.hsn,taxRate:p.taxRate,unitPriceIncl:p.sellingPriceIncl,qty:1,discountType:'percent',discountValue:0});
+  if((+p.stockQty||0) <= 0) playScanErrorBuzz(); else playScanBeep();
   S.posSearch = '';
   S.posSearchOpen = false;
+  render();
+}
+function lookupAndAddByBarcode(rawCode){
+  const clean = String(rawCode||'').trim();
+  const q = clean.toLowerCase();
+  if(!q) return;
+  const exact = S.products.find(p => String(p.sku||'').trim().toLowerCase() === q);
+  if(exact){ addPosProduct(exact.sku, true); return; }
+  const matches = S.products.filter(p => (p.name||'').toLowerCase().includes(q) || (p.sku||'').toLowerCase().includes(q) || (p.hsn||'').toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q));
+  if(matches.length === 1){ addPosProduct(matches[0].sku, true); return; }
+  playScanErrorBuzz();
+  if(matches.length === 0){
+    toast('Barcode "' + clean + '" not found in inventory.', true);
+    S.posSearch = clean;
+    S.posSearchOpen = false;
+  } else {
+    toast('Multiple items matched "' + clean + '". Select from dropdown.', true);
+    S.posSearch = clean;
+    S.posSearchOpen = true;
+  }
   render();
 }
 function posProdMatches(){
@@ -1020,11 +1495,9 @@ function renderPosProdList(){
 function posProdSearchKey(e){
   if(e.key !== 'Enter') return;
   e.preventDefault();
-  const q = String(S.posSearch||'').trim().toLowerCase();
+  const q = String(S.posSearch||'').trim();
   if(!q) return;
-  const exact = S.products.find(p => String(p.sku||'').trim().toLowerCase() === q);
-  const pick = exact || posProdMatches()[0];
-  if(pick) addPosProduct(pick.sku);
+  lookupAndAddByBarcode(q);
 }
 function handleSettingsLogoUpload(e){
   const file = e.target && e.target.files ? e.target.files[0] : null;
@@ -1391,34 +1864,34 @@ async function submitBill(mode){
   const inv = { invoiceNo:S.invoiceNo.trim(), date:S.date, monthYear:monthYearOf(S.date), billType:S.customer.gstin.trim()?'B2B':'B2C', customerName:S.customer.name.trim()||'Walk-in Customer', customerPhone:S.customer.phone.trim(), billToAddress:S.customer.billTo, shipToAddress:S.customer.shipTo||S.customer.billTo, customerGstin:S.customer.gstin.trim().toUpperCase(), placeOfSupply:S.customer.pos, supplyType:b.totals.isIntraState?'Intra-State':'Inter-State', terms:S.terms, paymentMethod:S.paymentMethod||'HDFC SmartHub Vyapar', paymentMade:r2(paid), balanceDue:r2(b.totals.grandTotal-paid), notes:S.notes, totals:b.totals, items:b.items, hsnSummary:b.hsnSummary };
   if(!S.saveOnPrint){ if(mode) showPrint(inv, mode); return; }
   S.busy.bill = true;
+  render();
   const isEdit = !!S.editingNo, orig = S.editingNo || inv.invoiceNo;
   if(!S.settings.gasWebAppUrl){
     inv.items.forEach(l=>{ if(!l.sku)return; const p=S.products.find(x=>x.sku.toLowerCase()===l.sku.toLowerCase()); if(p) p.stockQty=Math.max(0,p.stockQty-l.qty); });
-  }
-  S.bills=[inv,...S.bills.filter(x=>x.invoiceNo!==inv.invoiceNo && x.invoiceNo!==orig)];
-  S.invLocked = inv;
-  persist();
-  render();
-  if(mode) showPrint(inv, mode);
-  if(!S.settings.gasWebAppUrl){
+    S.bills=[inv,...S.bills.filter(x=>x.invoiceNo!==inv.invoiceNo && x.invoiceNo!==orig)];
+    S.invLocked = inv;
+    persist();
     S.busy.bill = false;
     toast('Saved '+inv.invoiceNo+'. Click New Bill for next.');
     render();
+    if(mode) showPrint(inv, mode);
     return;
   }
   S.bgSync++; updateBgSyncBadge();
   try{
     const data = await apiPost({action:'saveBill',invoice:inv,originalInvoiceNo:orig,isEdit,prefix:S.settings.defaultPrefix,startNumber:S.settings.invStartNumber||1});
     if(data.ok && data.invoiceNo && data.invoiceNo !== inv.invoiceNo){
-      const oldNo = inv.invoiceNo;
       inv.invoiceNo = data.invoiceNo;
       S.invoiceNo = data.invoiceNo;
-      S.bills=[inv,...S.bills.filter(x=>x.invoiceNo!==oldNo && x.invoiceNo!==inv.invoiceNo && x.invoiceNo!==orig)];
-      S.invLocked = inv;
     }
+    S.bills=[inv,...S.bills.filter(x=>x.invoiceNo!==inv.invoiceNo && x.invoiceNo!==orig)];
+    S.invLocked = inv;
     if(data.ok && Array.isArray(data.products)) S.products = data.products;
     persist();
-    if(!data.unauthorized) toast(data.ok ? ('Saved '+inv.invoiceNo+' to Google Sheets.') : ('Saved locally; Sheet error: '+(data.error||'failed')), !data.ok);
+    if(!data.unauthorized){
+      toast(data.ok ? ('Saved '+inv.invoiceNo+' to Google Sheets.') : ('Saved locally; Sheet error: '+(data.error||'failed')), !data.ok);
+      if(mode) showPrint(inv, mode);
+    }
   }finally{
     S.bgSync = Math.max(0, S.bgSync-1); updateBgSyncBadge();
     S.busy.bill = false;
@@ -1858,8 +2331,8 @@ function renderQuotationsHtml(){
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button ${S.qtLocked||S.busy.qt?'disabled':''} onclick="saveQt('none')" class="h-9 text-xs font-semibold border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 rounded">${S.qtLocked?'Saved':(S.busy.qt?SPIN+'Saving...':'Save Only')}</button>
-            <button ${!S.qtLocked&&S.busy.qt?'disabled':''} onclick="saveQt('a4')" class="h-9 text-xs font-semibold text-white bg-blue-700 disabled:bg-slate-300 rounded">${S.busy.qt&&!S.qtLocked?SPIN+'Generating...':(S.qtLocked?'Reprint A4':'Save &amp; Print A4')}</button>
-            <button ${!S.qtLocked&&S.busy.qt?'disabled':''} onclick="saveQt('a5')" class="h-9 text-xs font-semibold text-white bg-slate-900 disabled:bg-slate-300 rounded">${S.busy.qt&&!S.qtLocked?SPIN+'Generating...':(S.qtLocked?'Reprint A5':'Save &amp; Print A5')}</button>
+            <button ${!S.qtLocked&&S.busy.qt?'disabled':''} onclick="saveQt('a4')" class="h-9 text-xs font-semibold text-white bg-blue-700 disabled:bg-slate-300 rounded">${S.busy.qt&&!S.qtLocked?SPIN+'Saving...':(S.qtLocked?'Reprint A4':'Save &amp; Print A4')}</button>
+            <button ${!S.qtLocked&&S.busy.qt?'disabled':''} onclick="saveQt('a5')" class="h-9 text-xs font-semibold text-white bg-slate-900 disabled:bg-slate-300 rounded">${S.busy.qt&&!S.qtLocked?SPIN+'Saving...':(S.qtLocked?'Reprint A5':'Save &amp; Print A5')}</button>
           </div>
           ${isB2B?'<button onclick="oneTimePrintQt()" class="w-full h-9 text-xs font-semibold text-slate-700 border border-dashed border-slate-400 bg-white hover:bg-slate-100 rounded">One-Time Print</button>':''}
         </div>
@@ -1966,6 +2439,7 @@ async function saveQt(printSize){
   if(!S.qtItems.length){ toast('Add at least one item first.', true); return; }
   if(S.busy.qt) return;
   S.busy.qt = true;
+  render();
   const qCalc = calcQtRows();
   const qNo = S.qtNo.trim() || nextQtNo('QT/26-27/', 1);
   const orig = S.qtEditingNo || qNo;
@@ -1983,29 +2457,30 @@ async function saveQt(printSize){
     grandTotal: qCalc.total,
     items: qCalc.items,
   };
-  S.quotations = [qt, ...S.quotations.filter(x=>x.quotationNo!==qt.quotationNo && x.quotationNo!==orig)];
-  S.qtLocked = qt;
-  persist();
-  render();
-  if(printSize==='a4' || printSize==='a5') showQtPrint(qt, printSize);
   if(!S.settings.gasWebAppUrl){
+    S.quotations = [qt, ...S.quotations.filter(x=>x.quotationNo!==qt.quotationNo && x.quotationNo!==orig)];
+    S.qtLocked = qt;
+    persist();
     S.busy.qt = false;
     toast('Saved quotation '+qt.quotationNo);
     render();
+    if(printSize==='a4' || printSize==='a5') showQtPrint(qt, printSize);
     return;
   }
   S.bgSync++; updateBgSyncBadge();
   try{
     const data = await apiPost({action:'saveQuotation',quotation:qt,originalQuotationNo:orig,isEdit:!!S.qtEditingNo,prefix:'QT/26-27/',startNumber:1});
     if(data.ok && data.quotationNo && data.quotationNo !== qt.quotationNo){
-      const oldNo = qt.quotationNo;
       qt.quotationNo = data.quotationNo;
       S.qtNo = data.quotationNo;
-      S.quotations = [qt, ...S.quotations.filter(x=>x.quotationNo!==oldNo && x.quotationNo!==qt.quotationNo && x.quotationNo!==orig)];
-      S.qtLocked = qt;
     }
+    S.quotations = [qt, ...S.quotations.filter(x=>x.quotationNo!==qt.quotationNo && x.quotationNo!==orig)];
+    S.qtLocked = qt;
     persist();
-    if(!data.unauthorized) toast(data.ok ? ('Saved quotation '+qt.quotationNo) : ('Saved locally; Sheet error: '+(data.error||'failed')), !data.ok);
+    if(!data.unauthorized){
+      toast(data.ok ? ('Saved quotation '+qt.quotationNo) : ('Saved locally; Sheet error: '+(data.error||'failed')), !data.ok);
+      if(printSize==='a4' || printSize==='a5') showQtPrint(qt, printSize);
+    }
   }finally{
     S.bgSync = Math.max(0, S.bgSync-1); updateBgSyncBadge();
     S.busy.qt = false;
@@ -2263,6 +2738,15 @@ function showPrint(inv, mode, tw){
   m.innerHTML = `<div class="no-print bg-white rounded px-3 py-2 mb-3 flex flex-wrap gap-2 items-center w-full max-w-[min(210mm,95vw)] justify-between shadow-sm"><span class="font-mono font-bold text-xs">${esc(inv.invoiceNo)} · ${esc(inv.supplyType)}</span><div class="flex flex-wrap gap-1.5"><button onclick="showPrint(window._pi,'thermal')" class="px-2 py-1 text-xs border rounded">Thermal</button>${widthBtns}<button onclick="showPrint(window._pi,'a4')" class="px-2 py-1 text-xs border rounded">A4</button><button onclick="showPrint(window._pi,'a5')" class="px-2 py-1 text-xs border rounded">A5</button><button onclick="window.print()" class="px-3 py-1 text-xs font-semibold text-white bg-blue-700 rounded">Print / PDF</button><button onclick="document.getElementById('print-modal').classList.add('hidden')" class="px-2 py-1 text-xs border rounded">Close</button></div></div>` + html;
 }
 render();
+if(_authInit.expiredToken && S.settings.gasWebAppUrl){
+  void apiPost({ action:'logout', token: _authInit.expiredToken }, false);
+} else if(AUTH_USER && SESSION_TOKEN){
+  resetIdleTimer();
+  if(S.settings.gasWebAppUrl){
+    void syncFromSheet();
+    if(isAdmin()) void loadUsers();
+  }
+}
 </script>
 </body>
 </html>
