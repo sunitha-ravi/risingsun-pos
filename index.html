@@ -3224,7 +3224,7 @@ function showPrint(inv, mode, tw){
     : '';
   const invLogoUrl = isSafeLogoUrl(s.logoUrl);
   const invLogoHtml = invLogoUrl
-    ? `<div class="aspect-[3/1] flex items-center justify-end ${isA5?'h-6 w-[72px] mb-1':'h-8 w-[96px] mb-1.5'}"><img src="${esc(invLogoUrl)}" alt="MiniMe Adda" onerror="this.parentElement.style.display='none';" class="h-full w-full object-contain object-right" /></div>`
+    ? `<img src="${esc(invLogoUrl)}" alt="MiniMe Adda" onerror="this.style.display='none';" class="w-auto max-w-full object-contain object-right ${isA5?'max-h-[56px]':'max-h-[82px]'}" />`
     : '';
   const paymentModeLabel = (inv.paymentMethod && String(inv.paymentMethod).trim()) || '—';
   const servedByLabel = (inv.servedBy && String(inv.servedBy).trim()) || '—';
@@ -3242,18 +3242,20 @@ function showPrint(inv, mode, tw){
   `<div id="print-area" class="bg-white shadow-lg border border-slate-300 mx-auto w-full ${isA5?'print-a5 max-w-[148mm] p-3 pt-[14mm] text-[8.3px] leading-[1.24]':'print-a4 max-w-[210mm] p-5 pl-[16mm] text-[10.8px] leading-[1.35]'}">
     <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden">
       ${watermarkHtml}
-      <div class="grid grid-cols-12 items-start gap-2 border-b-[1.5px] border-black ${isA5?'p-2':'p-3.5'}">
+      <div class="grid grid-cols-12 items-center gap-3 border-b-[1.5px] border-black ${isA5?'p-2':'p-3.5'}">
         <div class="col-span-7 min-w-0">
           <div class="font-bold tracking-tight text-black ${isA5?'text-xs':'text-lg'}">${esc(s.businessName)}</div>
           <div class="text-black font-medium mt-0.5 whitespace-pre-line">${esc(s.address)}</div>
           <div class="mt-0.5 font-mono text-black">${s.gstin?`<strong class="font-bold">GSTIN:</strong> ${esc(s.gstin)} | `:''}<strong class="font-bold">State:</strong> ${esc(s.homeState)}</div>
           ${(s.email||s.phone)?`<div class="text-black">${s.email?`<strong class="font-semibold">Email:</strong> ${esc(s.email)}`:''}${s.phone?`<span class="${s.email?'ml-2':''}"><strong class="font-semibold">Ph:</strong> ${esc(s.phone)}</span>`:''}</div>`:''}
         </div>
-        <div class="col-span-5 flex flex-col items-end text-right self-stretch">
+        <div class="col-span-5 flex items-center justify-end self-stretch min-w-0">
           ${invLogoHtml}
-          <div class="font-bold tracking-tight text-black leading-none ${isA5?'text-sm':'text-2xl'}">TAX INVOICE</div>
-          <div class="text-black mt-1"><div class="font-mono font-bold text-black">${esc(inv.billType)} | ${esc(inv.supplyType)}</div><div class="font-semibold text-black">Original for Recipient</div></div>
         </div>
+      </div>
+      <div class="inv-tint bg-[#f3f4f6] border-b border-black flex items-center justify-between gap-2 text-black ${isA5?'px-2 py-0.5':'px-3 py-1.5'}">
+        <div class="font-bold tracking-wide text-black whitespace-nowrap ${isA5?'text-[10px]':'text-sm'}">TAX INVOICE</div>
+        <div class="font-mono font-semibold text-black whitespace-nowrap ${isA5?'text-[7.9px]':'text-[10px]'}">${esc(inv.billType)} | ${esc(inv.supplyType)} | Original for Recipient</div>
       </div>
       <div class="grid grid-cols-12 border-b border-black text-[0.95em] text-black">
         <div class="col-span-6 border-r border-black min-w-0 ${isA5?'py-1':'py-1.5'}">
