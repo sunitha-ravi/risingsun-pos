@@ -17,7 +17,10 @@
     .no-print { display: none !important; }
     #print-modal { position: static !important; display: block !important; background: #fff !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; width: 100% !important; }
     #print-area { position: static !important; width: 100% !important; max-width: 100% !important; margin: 0 auto !important; padding: 0 !important; border: none !important; box-shadow: none !important; background: #fff !important; box-sizing: border-box !important; }
-    .invoice-sheet { width: 100% !important; max-width: 100% !important; margin: 0 auto !important; background: #fff !important; box-sizing: border-box !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .invoice-sheet { width: 100% !important; max-width: 100% !important; margin: 0 auto !important; background: #fff !important; color: #000 !important; border-color: #000 !important; box-sizing: border-box !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .invoice-sheet *:not(.inv-watermark):not(.inv-watermark *):not(img) { color: #000 !important; border-color: #000 !important; }
+    .invoice-sheet .inv-tint { background-color: #f3f4f6 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .invoice-sheet img { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     #print-area.print-a4 { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 auto !important; background: #fff !important; }
     #print-area.print-a4 .invoice-sheet { font-size: 10.5px !important; line-height: 1.35 !important; }
     #print-area.print-a4 .inv-meta-table td { white-space: nowrap !important; padding: 3px 8px !important; }
@@ -1457,7 +1460,10 @@ function render(){
         <input id="s-bn" value="${esc(S.settings.businessName)}" placeholder="Business Name" class="w-full min-w-0 h-9 px-2.5 border rounded" />
         <input id="s-gs" value="${esc(S.settings.gstin)}" placeholder="GSTIN" class="w-full min-w-0 h-9 px-2.5 font-mono border rounded" />
         <input id="s-em" value="${esc(S.settings.email)}" placeholder="Email" class="w-full min-w-0 h-9 px-2.5 border rounded sm:col-span-2 lg:col-span-1" />
-        <input id="s-ad" value="${esc(S.settings.address)}" placeholder="Address" class="w-full min-w-0 h-9 px-2.5 border rounded sm:col-span-2 lg:col-span-3" />
+        <div class="sm:col-span-2 lg:col-span-3 space-y-1">
+          <label for="s-ad" class="block text-[11px] font-semibold text-slate-700">Store Address <span class="font-normal text-slate-500">(Press Enter for a manual line break on invoices)</span></label>
+          <textarea id="s-ad" rows="3" placeholder="Line 1: D. No., Street / Road&#10;Line 2: City, District, State - PIN, India" class="w-full min-w-0 px-2.5 py-1.5 border rounded leading-snug resize-y">${esc(S.settings.address)}</textarea>
+        </div>
         <div class="sm:col-span-2 lg:col-span-3 pt-2 border-t border-slate-100 space-y-1.5">
           <div class="font-semibold text-slate-700">MiniMe Adda Logo URL (1:3 Aspect Ratio — Default: <code class="font-mono text-[11px] bg-slate-100 px-1 rounded">./logo.png</code>)</div>
           <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
@@ -2028,7 +2034,7 @@ async function saveSettingsForm(){
   S.settings.businessName = document.getElementById('s-bn').value.trim() || S.settings.businessName;
   S.settings.gstin = document.getElementById('s-gs').value.trim().toUpperCase();
   S.settings.email = document.getElementById('s-em').value.trim();
-  S.settings.address = document.getElementById('s-ad').value.trim();
+  S.settings.address = document.getElementById('s-ad').value.replace(/\r\n/g,'\n').trim();
   const logoInp = document.getElementById('s-logo');
   if(logoInp) S.settings.logoUrl = logoInp.value.trim();
   S.settings.defaultPrefix = document.getElementById('s-dp').value.trim() || 'INV/26-27/';
@@ -2255,7 +2261,8 @@ async function submitBill(mode){
   if(S.busy.bill) return;
   const b = calc();
   const paid = S.paymentMade==='' ? b.totals.grandTotal : Math.max(0, Number(S.paymentMade)||0);
-  const inv = { invoiceNo:S.invoiceNo.trim(), date:S.date, monthYear:monthYearOf(S.date), billType:S.customer.gstin.trim()?'B2B':'B2C', customerName:S.customer.name.trim()||'Walk-in Customer', customerPhone:S.customer.phone.trim(), billToAddress:S.customer.billTo, shipToAddress:S.customer.shipTo||S.customer.billTo, customerGstin:S.customer.gstin.trim().toUpperCase(), placeOfSupply:S.customer.pos, supplyType:b.totals.isIntraState?'Intra-State':'Inter-State', terms:S.terms, paymentMethod:S.paymentMethod||'HDFC SmartHub Vyapar', paymentMade:r2(paid), balanceDue:r2(b.totals.grandTotal-paid), notes:S.notes, totals:b.totals, items:b.items, hsnSummary:b.hsnSummary };
+  const servedByName = AUTH_USER ? ((AUTH_USER.displayName && AUTH_USER.displayName.trim()) || AUTH_USER.username || '') : '';
+  const inv = { invoiceNo:S.invoiceNo.trim(), date:S.date, monthYear:monthYearOf(S.date), billType:S.customer.gstin.trim()?'B2B':'B2C', customerName:S.customer.name.trim()||'Walk-in Customer', customerPhone:S.customer.phone.trim(), billToAddress:S.customer.billTo, shipToAddress:S.customer.shipTo||S.customer.billTo, customerGstin:S.customer.gstin.trim().toUpperCase(), placeOfSupply:S.customer.pos, supplyType:b.totals.isIntraState?'Intra-State':'Inter-State', terms:S.terms, paymentMethod:S.paymentMethod||'HDFC SmartHub Vyapar', paymentMade:r2(paid), balanceDue:r2(b.totals.grandTotal-paid), servedBy:servedByName, notes:S.notes, totals:b.totals, items:b.items, hsnSummary:b.hsnSummary };
   if(!S.saveOnPrint){ if(mode) showPrint(inv, mode); return; }
   S.busy.bill = true;
   render();
@@ -3213,11 +3220,17 @@ function showPrint(inv, mode, tw){
       ? `<div class="text-center font-bold border border-black py-0.5 mb-1 text-[9.5px]">[PARTIAL RETURN: ${esc(rs.creditNoteNos.join(', '))}]</div>`
       : '';
   const watermarkHtml = rs.status!=='none'
-    ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:20;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;"><div style="transform:rotate(-28deg);text-align:center;user-select:none;border:4px solid ${rs.status==='cancelled'?'rgba(225,29,72,0.28)':'rgba(180,83,9,0.28)'};padding:10px 24px;border-radius:6px;color:${rs.status==='cancelled'?'rgba(225,29,72,0.24)':'rgba(180,83,9,0.24)'};"><div style="font-size:${isA5?'28px':'46px'};font-weight:900;letter-spacing:0.12em;line-height:1;">${rs.status==='cancelled'?'CANCELLED':'CREDIT NOTE ISSUED'}</div><div style="font-family:monospace;font-size:${isA5?'10px':'13px'};font-weight:700;margin-top:4px;">${esc(rs.creditNoteNos.join(' · '))}</div></div></div>`
+    ? `<div class="inv-watermark" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:20;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;"><div style="transform:rotate(-28deg);text-align:center;user-select:none;border:4px solid ${rs.status==='cancelled'?'rgba(225,29,72,0.28)':'rgba(180,83,9,0.28)'};padding:10px 24px;border-radius:6px;color:${rs.status==='cancelled'?'rgba(225,29,72,0.24)':'rgba(180,83,9,0.24)'};"><div style="font-size:${isA5?'28px':'46px'};font-weight:900;letter-spacing:0.12em;line-height:1;">${rs.status==='cancelled'?'CANCELLED':'CREDIT NOTE ISSUED'}</div><div style="font-family:monospace;font-size:${isA5?'10px':'13px'};font-weight:700;margin-top:4px;">${esc(rs.creditNoteNos.join(' · '))}</div></div></div>`
     : '';
+  const invLogoUrl = isSafeLogoUrl(s.logoUrl);
+  const invLogoHtml = invLogoUrl
+    ? `<div class="aspect-[3/1] flex items-center justify-start ${isA5?'h-6 w-[72px] mb-1':'h-8 w-[96px] mb-1.5'}"><img src="${esc(invLogoUrl)}" alt="MiniMe Adda" onerror="this.parentElement.style.display='none';" class="h-full w-full object-contain object-left" /></div>`
+    : '';
+  const paymentModeLabel = (inv.paymentMethod && String(inv.paymentMethod).trim()) || '—';
+  const servedByLabel = (inv.servedBy && String(inv.servedBy).trim()) || '—';
   const html = mode==='thermal' ? `<div id="print-area" class="bg-white p-3 font-mono text-[10px] w-[${S.thermalWidth}] max-w-[${S.thermalWidth}] mx-auto border border-slate-300">
     ${thermalBanner}
-    <div class="text-center border-b border-dashed border-black pb-1 mb-1"><strong>${esc(s.businessName)}</strong><div>${esc(s.address)}</div><div>GSTIN: ${esc(s.gstin)}</div></div>
+    <div class="text-center border-b border-dashed border-black pb-1 mb-1"><strong>${esc(s.businessName)}</strong><div class="whitespace-pre-line">${esc(s.address)}</div><div>GSTIN: ${esc(s.gstin)}</div></div>
     <div class="border-b border-dashed border-black pb-1 mb-1">${esc(inv.invoiceNo)} | ${esc(fmtDate(inv.date))} | ${esc(inv.placeOfSupply)}</div>
     ${inv.items.map(l=>`<div class="flex justify-between py-0.5"><span>${esc(l.name)} x${l.qty}</span><span>${l.netAmountIncl.toFixed(2)}</span></div>`).join('')}
     <div class="border-t border-dashed border-black mt-1 pt-1 space-y-0.5">
@@ -3227,90 +3240,109 @@ function showPrint(inv, mode, tw){
     </div>
     <div class="text-center text-[9px] mt-1">Thank you! Visit again.</div></div>` :
   `<div id="print-area" class="bg-white shadow-lg border border-slate-300 mx-auto w-full ${isA5?'print-a5 max-w-[148mm] p-3 pt-[14mm] text-[8.3px] leading-[1.24]':'print-a4 max-w-[210mm] p-5 pl-[16mm] text-[10.8px] leading-[1.35]'}">
-    <div class="invoice-sheet border border-slate-900 relative overflow-hidden">
+    <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden">
       ${watermarkHtml}
-      <div class="grid grid-cols-12 border-b border-slate-900">
-        <div class="col-span-8 p-2.5 border-r border-slate-900"><div class="font-bold ${isA5?'text-xs':'text-base'}">${esc(s.businessName)}</div><div>${esc(s.address)}</div><div class="font-mono">GSTIN: ${esc(s.gstin)} | State: ${esc(s.homeState)}</div></div>
-        <div class="col-span-4 p-2.5 bg-slate-50 text-right flex flex-col justify-between"><div class="font-bold ${isA5?'text-sm':'text-xl'}">TAX INVOICE</div><div class="font-mono">${esc(inv.billType)} · ${esc(inv.supplyType)}</div></div>
+      <div class="grid grid-cols-12 items-start gap-2 border-b-[1.5px] border-black ${isA5?'p-2':'p-3.5'}">
+        <div class="col-span-8 min-w-0">
+          ${invLogoHtml}
+          <div class="font-bold tracking-tight text-black ${isA5?'text-xs':'text-lg'}">${esc(s.businessName)}</div>
+          <div class="text-black font-medium mt-0.5 whitespace-pre-line">${esc(s.address)}</div>
+          <div class="mt-0.5 font-mono text-black">${s.gstin?`<strong class="font-bold">GSTIN:</strong> ${esc(s.gstin)} | `:''}<strong class="font-bold">State:</strong> ${esc(s.homeState)}</div>
+          ${(s.email||s.phone)?`<div class="text-black">${s.email?`<strong class="font-semibold">Email:</strong> ${esc(s.email)}`:''}${s.phone?`<span class="${s.email?'ml-2':''}"><strong class="font-semibold">Ph:</strong> ${esc(s.phone)}</span>`:''}</div>`:''}
+        </div>
+        <div class="col-span-4 flex flex-col justify-between items-end text-right self-stretch">
+          <div class="font-bold tracking-tight text-black leading-none ${isA5?'text-sm':'text-2xl'}">TAX INVOICE</div>
+          <div class="text-black mt-2"><div class="font-mono font-bold text-black">${esc(inv.billType)} | ${esc(inv.supplyType)}</div><div class="font-semibold text-black">Original for Recipient</div></div>
+        </div>
       </div>
-      <div class="grid grid-cols-12 border-b border-slate-900 text-[0.95em]">
-        <div class="col-span-6 border-r border-slate-900">
+      <div class="grid grid-cols-12 border-b border-black text-[0.95em] text-black">
+        <div class="col-span-6 border-r border-black min-w-0">
           <table class="inv-meta-table w-full border-collapse">
             <tbody>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-600 font-medium whitespace-nowrap w-px">Invoice #</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} font-mono font-bold text-slate-900 whitespace-nowrap">: ${esc(inv.invoiceNo)}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-600 font-medium whitespace-nowrap w-px">Date / Period</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} font-mono text-slate-900 whitespace-nowrap">: ${esc(formatInvoiceDate(inv.date))}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-600 font-medium whitespace-nowrap w-px">Terms</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} font-semibold text-slate-900 whitespace-nowrap">: ${esc(inv.terms||'Due on Receipt')}</td></tr>
+              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Invoice #</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-mono font-bold text-black whitespace-nowrap">: ${esc(inv.invoiceNo)}</td></tr>
+              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Date</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-mono font-semibold text-black whitespace-nowrap">: ${esc(formatInvoiceDate(inv.date))}</td></tr>
+              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Payment Mode</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(paymentModeLabel)}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Terms</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.terms||'Due on Receipt')}</td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="col-span-6 min-w-0">
+          <table class="inv-meta-table w-full border-collapse">
+            <tbody>
+              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Place of Supply</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.placeOfSupply)}</td></tr>
+              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Served By</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(servedByLabel)}</td></tr>
+              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Month &amp; Year</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(formatMonthYear(inv.monthYear||inv.date))}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Reverse Charge</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: No</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="grid grid-cols-12 border-b border-black text-[0.95em] text-black">
+        <div class="col-span-6 border-r border-black">
+          <div class="inv-tint bg-[#f3f4f6] border-b border-black font-bold text-black ${isA5?'px-1.5 py-0.5':'px-2.5 py-1'}">Bill To</div>
+          <div class="${isA5?'p-1.5':'p-2.5'} space-y-0.5"><div class="font-bold">${esc(inv.customerName)}</div>${inv.customerPhone?`<div class="font-mono">Ph: ${esc(inv.customerPhone)}</div>`:''}${inv.billToAddress?`<div class="whitespace-pre-line">${esc(inv.billToAddress)}</div>`:''}<div class="font-mono"><strong class="font-bold">GSTIN:</strong> ${esc(inv.customerGstin||'Unregistered / B2C')}</div></div>
         </div>
         <div class="col-span-6">
-          <table class="inv-meta-table w-full border-collapse">
-            <tbody>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-600 font-medium whitespace-nowrap w-px">Place of Supply</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} font-semibold text-slate-900 whitespace-nowrap">: ${esc(inv.placeOfSupply)}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-600 font-medium whitespace-nowrap w-px">Month &amp; Year</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} font-semibold text-slate-900 whitespace-nowrap">: ${esc(formatMonthYear(inv.monthYear||inv.date))}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-600 font-medium whitespace-nowrap w-px">Reverse Charge</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2'} text-slate-900 whitespace-nowrap">: No</td></tr>
-            </tbody>
-          </table>
+          <div class="inv-tint bg-[#f3f4f6] border-b border-black font-bold text-black ${isA5?'px-1.5 py-0.5':'px-2.5 py-1'}">Ship To</div>
+          <div class="${isA5?'p-1.5':'p-2.5'} space-y-0.5"><div class="font-bold">${esc(inv.customerName)}</div>${(inv.shipToAddress||inv.billToAddress)?`<div class="whitespace-pre-line">${esc(inv.shipToAddress||inv.billToAddress)}</div>`:'<div>Counter pickup / Same as Bill To</div>'}</div>
         </div>
       </div>
-      <div class="grid grid-cols-12 border-b border-slate-900 text-[0.95em]">
-        <div class="col-span-6 p-2 border-r border-slate-900"><strong>Bill To:</strong> ${esc(inv.customerName)}<br/>${esc(inv.billToAddress||'')}<br/><span class="font-mono">GSTIN: ${esc(inv.customerGstin||'Unregistered / B2C')}</span></div>
-        <div class="col-span-6 p-2"><strong>Ship To:</strong> ${esc(inv.customerName)}<br/>${esc(inv.shipToAddress||inv.billToAddress||'Same as Bill To')}</div>
-      </div>
-      <table class="w-full border-collapse border-b border-slate-900">
-        <thead class="bg-slate-100 border-b border-slate-900 font-bold"><tr>
-          <th class="p-1 border-r border-slate-400 text-center">#</th><th class="p-1 border-r border-slate-400 text-left">Item &amp; Desc</th><th class="p-1 border-r border-slate-400">HSN</th><th class="p-1 border-r border-slate-400 text-right">Qty</th><th class="p-1 border-r border-slate-400 text-right">Rate</th><th class="p-1 border-r border-slate-400 text-right">Disc</th><th class="p-1 border-r border-slate-400 text-right">Taxable</th>
-          ${intra ? '<th class="p-1 border-r border-slate-400 text-right">CGST</th><th class="p-1 border-r border-slate-400 text-right">SGST</th>' : '<th class="p-1 border-r border-slate-400 text-right">IGST</th>'}
+      <table class="w-full border-collapse border-b border-black text-black">
+        <thead class="inv-tint bg-[#f3f4f6] border-b border-black font-bold text-black"><tr>
+          <th class="p-1 border-r border-black text-center">#</th><th class="p-1 border-r border-black text-left">Item &amp; Desc</th><th class="p-1 border-r border-black">HSN</th><th class="p-1 border-r border-black text-right">Qty</th><th class="p-1 border-r border-black text-right">Rate</th><th class="p-1 border-r border-black text-right">Disc</th><th class="p-1 border-r border-black text-right">Taxable</th>
+          ${intra ? '<th class="p-1 border-r border-black text-right">CGST</th><th class="p-1 border-r border-black text-right">SGST</th>' : '<th class="p-1 border-r border-black text-right">IGST</th>'}
           <th class="p-1 text-right">Amount</th>
         </tr></thead>
-        <tbody>${inv.items.map(l=>`<tr class="border-b border-slate-300 font-mono">
-          <td class="p-1 border-r border-slate-300 text-center">${l.sNo}</td>
-          <td class="p-1 border-r border-slate-300 font-sans"><strong>${esc(l.name)}</strong>${l.description?'<div class="text-slate-600">'+esc(l.description)+'</div>':''}</td>
-          <td class="p-1 border-r border-slate-300 text-center">${esc(l.hsn)}</td>
-          <td class="p-1 border-r border-slate-300 text-right">${l.qty}</td>
-          <td class="p-1 border-r border-slate-300 text-right">${inr(l.unitPriceIncl,false)}</td>
-          <td class="p-1 border-r border-slate-300 text-right">${inr(l.discountAmount,false)}</td>
-          <td class="p-1 border-r border-slate-300 text-right">${inr(l.taxableValue,false)}</td>
-          ${intra ? `<td class="p-1 border-r border-slate-300 text-right">${inr(l.cgstAmount,false)}<div class="text-[0.8em] text-slate-500">${l.cgstRate}%</div></td><td class="p-1 border-r border-slate-300 text-right">${inr(l.sgstAmount,false)}<div class="text-[0.8em] text-slate-500">${l.sgstRate}%</div></td>` : `<td class="p-1 border-r border-slate-300 text-right">${inr(l.igstAmount,false)}<div class="text-[0.8em] text-slate-500">${l.igstRate}%</div></td>`}
+        <tbody>${inv.items.map(l=>`<tr class="border-b border-black font-mono text-black">
+          <td class="p-1 border-r border-black text-center">${l.sNo}</td>
+          <td class="p-1 border-r border-black font-sans"><strong class="font-semibold">${esc(l.name)}</strong>${l.description?'<div class="text-black">'+esc(l.description)+'</div>':''}</td>
+          <td class="p-1 border-r border-black text-center">${esc(l.hsn)}</td>
+          <td class="p-1 border-r border-black text-right">${l.qty}</td>
+          <td class="p-1 border-r border-black text-right">${inr(l.unitPriceIncl,false)}</td>
+          <td class="p-1 border-r border-black text-right">${inr(l.discountAmount,false)}</td>
+          <td class="p-1 border-r border-black text-right">${inr(l.taxableValue,false)}</td>
+          ${intra ? `<td class="p-1 border-r border-black text-right">${inr(l.cgstAmount,false)}<div class="text-[0.8em] text-black">${l.cgstRate}%</div></td><td class="p-1 border-r border-black text-right">${inr(l.sgstAmount,false)}<div class="text-[0.8em] text-black">${l.sgstRate}%</div></td>` : `<td class="p-1 border-r border-black text-right">${inr(l.igstAmount,false)}<div class="text-[0.8em] text-black">${l.igstRate}%</div></td>`}
           <td class="p-1 text-right font-bold">${inr(l.netAmountIncl,false)}</td>
         </tr>`).join('')}
-        <tr class="bg-slate-50 font-bold font-mono">
-          <td colspan="3" class="p-1 border-r border-slate-400 text-right font-sans">Total</td>
-          <td class="p-1 border-r border-slate-400 text-right">${tQty}</td><td class="border-r border-slate-400"></td>
-          <td class="p-1 border-r border-slate-400 text-right">${inr(inv.totals.totalDiscount,false)}</td>
-          <td class="p-1 border-r border-slate-400 text-right">${inr(inv.totals.taxableValue,false)}</td>
-          ${intra ? `<td class="p-1 border-r border-slate-400 text-right">${inr(inv.totals.cgstTotal,false)}</td><td class="p-1 border-r border-slate-400 text-right">${inr(inv.totals.sgstTotal,false)}</td>` : `<td class="p-1 border-r border-slate-400 text-right">${inr(inv.totals.igstTotal,false)}</td>`}
+        <tr class="inv-tint bg-[#f3f4f6] font-bold font-mono text-black">
+          <td colspan="3" class="p-1 border-r border-black text-right font-sans">Total</td>
+          <td class="p-1 border-r border-black text-right">${tQty}</td><td class="border-r border-black"></td>
+          <td class="p-1 border-r border-black text-right">${inr(inv.totals.totalDiscount,false)}</td>
+          <td class="p-1 border-r border-black text-right">${inr(inv.totals.taxableValue,false)}</td>
+          ${intra ? `<td class="p-1 border-r border-black text-right">${inr(inv.totals.cgstTotal,false)}</td><td class="p-1 border-r border-black text-right">${inr(inv.totals.sgstTotal,false)}</td>` : `<td class="p-1 border-r border-black text-right">${inr(inv.totals.igstTotal,false)}</td>`}
           <td class="p-1 text-right">${inr(inv.totals.netSubtotalIncl,false)}</td>
         </tr></tbody>
       </table>
-      <div class="grid grid-cols-12 border-b border-slate-900">
-        <div class="col-span-7 p-2 border-r border-slate-900"><strong>Total in Words:</strong><div class="italic font-bold">${esc(words(inv.totals.grandTotal))}</div>${inv.notes?'<div class="mt-1"><strong>Notes:</strong> '+esc(inv.notes)+'</div>':''}</div>
+      <div class="grid grid-cols-12 border-b border-black text-black">
+        <div class="col-span-7 p-2 border-r border-black"><strong class="font-bold">Total in Words:</strong><div class="italic font-bold">${esc(words(inv.totals.grandTotal))}</div>${inv.notes?'<div class="mt-1 pt-1 border-t border-black"><strong class="font-bold">Notes:</strong> '+esc(inv.notes)+'</div>':''}</div>
         <div class="col-span-5 font-mono">
-          <div class="flex justify-between px-2 py-0.5 border-b"><span class="font-sans">Taxable</span><span>${inr(inv.totals.taxableValue,false)}</span></div>
-          ${intra ? `<div class="flex justify-between px-2 py-0.5 border-b"><span class="font-sans">CGST</span><span>${inr(inv.totals.cgstTotal,false)}</span></div><div class="flex justify-between px-2 py-0.5 border-b"><span class="font-sans">SGST</span><span>${inr(inv.totals.sgstTotal,false)}</span></div>` : `<div class="flex justify-between px-2 py-0.5 border-b"><span class="font-sans">IGST</span><span>${inr(inv.totals.igstTotal,false)}</span></div>`}
-          <div class="flex justify-between px-2 py-1 bg-slate-100 font-bold"><span class="font-sans">Grand Total</span><span>${inr(inv.totals.grandTotal)}</span></div>
+          <div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">Taxable</span><span>${inr(inv.totals.taxableValue,false)}</span></div>
+          ${intra ? `<div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">CGST</span><span>${inr(inv.totals.cgstTotal,false)}</span></div><div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">SGST</span><span>${inr(inv.totals.sgstTotal,false)}</span></div>` : `<div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">IGST</span><span>${inr(inv.totals.igstTotal,false)}</span></div>`}
+          <div class="flex justify-between px-2 py-1 inv-tint bg-[#f3f4f6] font-bold border-b border-black"><span class="font-sans">Grand Total</span><span>${inr(inv.totals.grandTotal)}</span></div>
+          <div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">Payment Made</span><span>${inr(inv.paymentMade,false)}</span></div>
+          <div class="flex justify-between px-2 py-0.5 font-bold"><span class="font-sans">Balance Due</span><span>${inr(inv.balanceDue)}</span></div>
         </div>
       </div>
-      <div class="border-b border-slate-900">
-        <div class="px-2 py-0.5 bg-slate-100 border-b border-slate-400 font-bold">HSN/SAC Summary</div>
+      <div class="border-b border-black text-black">
+        <div class="px-2 py-0.5 inv-tint bg-[#f3f4f6] border-b border-black font-bold">HSN/SAC Summary</div>
         <table class="w-full border-collapse font-mono">
-          <thead class="bg-slate-50 border-b border-slate-400"><tr>
-            <th rowspan="2" class="p-1 border-r text-left">HSN</th><th rowspan="2" class="p-1 border-r text-right">Taxable</th>
-            ${intra ? '<th colspan="2" class="p-1 border-r border-b text-center">CGST</th><th colspan="2" class="p-1 border-r border-b text-center">SGST</th>' : '<th colspan="2" class="p-1 border-r border-b text-center">IGST</th>'}
+          <thead class="inv-tint bg-[#f3f4f6] border-b border-black font-bold"><tr>
+            <th rowspan="2" class="p-1 border-r border-black text-left">HSN</th><th rowspan="2" class="p-1 border-r border-black text-right">Taxable</th>
+            ${intra ? '<th colspan="2" class="p-1 border-r border-black border-b border-black text-center">CGST</th><th colspan="2" class="p-1 border-r border-black border-b border-black text-center">SGST</th>' : '<th colspan="2" class="p-1 border-r border-black border-b border-black text-center">IGST</th>'}
             <th rowspan="2" class="p-1 text-right">Total Tax</th>
-          </tr><tr class="border-b border-slate-400 text-[0.9em]">
-            ${intra ? '<th class="p-0.5 border-r text-right">%</th><th class="p-0.5 border-r text-right">Amt</th><th class="p-0.5 border-r text-right">%</th><th class="p-0.5 border-r text-right">Amt</th>' : '<th class="p-0.5 border-r text-right">%</th><th class="p-0.5 border-r text-right">Amt</th>'}
+          </tr><tr class="border-b border-black text-[0.9em]">
+            ${intra ? '<th class="p-0.5 border-r border-black text-right">%</th><th class="p-0.5 border-r border-black text-right">Amt</th><th class="p-0.5 border-r border-black text-right">%</th><th class="p-0.5 border-r border-black text-right">Amt</th>' : '<th class="p-0.5 border-r border-black text-right">%</th><th class="p-0.5 border-r border-black text-right">Amt</th>'}
           </tr></thead>
-          <tbody>${inv.hsnSummary.map(h=>`<tr class="border-b border-slate-300">
-            <td class="p-1 border-r">${esc(h.hsn)}</td><td class="p-1 border-r text-right">${inr(h.taxableValue,false)}</td>
-            ${intra ? `<td class="p-1 border-r text-right">${h.cgstRate}%</td><td class="p-1 border-r text-right">${inr(h.cgstAmount,false)}</td><td class="p-1 border-r text-right">${h.sgstRate}%</td><td class="p-1 border-r text-right">${inr(h.sgstAmount,false)}</td>` : `<td class="p-1 border-r text-right">${h.igstRate}%</td><td class="p-1 border-r text-right">${inr(h.igstAmount,false)}</td>`}
+          <tbody>${inv.hsnSummary.map(h=>`<tr class="border-b border-black">
+            <td class="p-1 border-r border-black">${esc(h.hsn)}</td><td class="p-1 border-r border-black text-right">${inr(h.taxableValue,false)}</td>
+            ${intra ? `<td class="p-1 border-r border-black text-right">${h.cgstRate}%</td><td class="p-1 border-r border-black text-right">${inr(h.cgstAmount,false)}</td><td class="p-1 border-r border-black text-right">${h.sgstRate}%</td><td class="p-1 border-r border-black text-right">${inr(h.sgstAmount,false)}</td>` : `<td class="p-1 border-r border-black text-right">${h.igstRate}%</td><td class="p-1 border-r border-black text-right">${inr(h.igstAmount,false)}</td>`}
             <td class="p-1 text-right font-bold">${inr(h.totalTax,false)}</td>
           </tr>`).join('')}</tbody>
         </table>
       </div>
-      <div class="grid grid-cols-12 p-2">
-        <div class="col-span-7 pr-2 whitespace-pre-line text-[0.9em]"><strong>Terms &amp; Conditions</strong>\n${esc(s.invoiceTermsPolicy)}</div>
-        <div class="col-span-5 text-right flex flex-col justify-between"><strong>For ${esc(s.businessName)}</strong><span class="pt-6 text-slate-600">Authorized Signature</span></div>
+      <div class="grid grid-cols-12 text-black">
+        <div class="col-span-7 border-r border-black ${isA5?'p-1.5':'p-2.5'} whitespace-pre-line text-[0.9em]"><strong class="font-bold">Terms &amp; Conditions</strong>\n${esc(s.invoiceTermsPolicy)}</div>
+        <div class="col-span-5 ${isA5?'p-1.5':'p-2.5'} text-right flex flex-col justify-between"><strong class="font-bold">For ${esc(s.businessName)}</strong><span class="pt-6 font-semibold text-black">Authorized Signature</span></div>
       </div>
     </div></div>`;
 
