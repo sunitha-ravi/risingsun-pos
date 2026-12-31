@@ -3224,7 +3224,7 @@ function showPrint(inv, mode, tw){
     : '';
   const invLogoUrl = isSafeLogoUrl(s.logoUrl);
   const invLogoHtml = invLogoUrl
-    ? `<div class="aspect-[3/1] flex items-center justify-start ${isA5?'h-6 w-[72px] mb-1':'h-8 w-[96px] mb-1.5'}"><img src="${esc(invLogoUrl)}" alt="MiniMe Adda" onerror="this.parentElement.style.display='none';" class="h-full w-full object-contain object-left" /></div>`
+    ? `<div class="aspect-[3/1] flex items-center justify-end ${isA5?'h-6 w-[72px] mb-1':'h-8 w-[96px] mb-1.5'}"><img src="${esc(invLogoUrl)}" alt="MiniMe Adda" onerror="this.parentElement.style.display='none';" class="h-full w-full object-contain object-right" /></div>`
     : '';
   const paymentModeLabel = (inv.paymentMethod && String(inv.paymentMethod).trim()) || '—';
   const servedByLabel = (inv.servedBy && String(inv.servedBy).trim()) || '—';
@@ -3243,36 +3243,36 @@ function showPrint(inv, mode, tw){
     <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden">
       ${watermarkHtml}
       <div class="grid grid-cols-12 items-start gap-2 border-b-[1.5px] border-black ${isA5?'p-2':'p-3.5'}">
-        <div class="col-span-8 min-w-0">
-          ${invLogoHtml}
+        <div class="col-span-7 min-w-0">
           <div class="font-bold tracking-tight text-black ${isA5?'text-xs':'text-lg'}">${esc(s.businessName)}</div>
           <div class="text-black font-medium mt-0.5 whitespace-pre-line">${esc(s.address)}</div>
           <div class="mt-0.5 font-mono text-black">${s.gstin?`<strong class="font-bold">GSTIN:</strong> ${esc(s.gstin)} | `:''}<strong class="font-bold">State:</strong> ${esc(s.homeState)}</div>
           ${(s.email||s.phone)?`<div class="text-black">${s.email?`<strong class="font-semibold">Email:</strong> ${esc(s.email)}`:''}${s.phone?`<span class="${s.email?'ml-2':''}"><strong class="font-semibold">Ph:</strong> ${esc(s.phone)}</span>`:''}</div>`:''}
         </div>
-        <div class="col-span-4 flex flex-col justify-between items-end text-right self-stretch">
+        <div class="col-span-5 flex flex-col items-end text-right self-stretch">
+          ${invLogoHtml}
           <div class="font-bold tracking-tight text-black leading-none ${isA5?'text-sm':'text-2xl'}">TAX INVOICE</div>
-          <div class="text-black mt-2"><div class="font-mono font-bold text-black">${esc(inv.billType)} | ${esc(inv.supplyType)}</div><div class="font-semibold text-black">Original for Recipient</div></div>
+          <div class="text-black mt-1"><div class="font-mono font-bold text-black">${esc(inv.billType)} | ${esc(inv.supplyType)}</div><div class="font-semibold text-black">Original for Recipient</div></div>
         </div>
       </div>
       <div class="grid grid-cols-12 border-b border-black text-[0.95em] text-black">
-        <div class="col-span-6 border-r border-black min-w-0">
+        <div class="col-span-6 border-r border-black min-w-0 ${isA5?'py-1':'py-1.5'}">
           <table class="inv-meta-table w-full border-collapse">
             <tbody>
-              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Invoice #</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-mono font-bold text-black whitespace-nowrap">: ${esc(inv.invoiceNo)}</td></tr>
-              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Date</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-mono font-semibold text-black whitespace-nowrap">: ${esc(formatInvoiceDate(inv.date))}</td></tr>
-              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Payment Mode</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(paymentModeLabel)}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Terms</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.terms||'Due on Receipt')}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Invoice #</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-mono font-bold text-black whitespace-nowrap">: ${esc(inv.invoiceNo)}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Date</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-mono font-semibold text-black whitespace-nowrap">: ${esc(formatInvoiceDate(inv.date))}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Payment Mode</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(paymentModeLabel)}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Terms</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.terms||'Due on Receipt')}</td></tr>
             </tbody>
           </table>
         </div>
-        <div class="col-span-6 min-w-0">
+        <div class="col-span-6 min-w-0 ${isA5?'py-1':'py-1.5'}">
           <table class="inv-meta-table w-full border-collapse">
             <tbody>
-              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Place of Supply</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.placeOfSupply)}</td></tr>
-              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Served By</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(servedByLabel)}</td></tr>
-              <tr class="border-b border-black"><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Month &amp; Year</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(formatMonthYear(inv.monthYear||inv.date))}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Reverse Charge</td><td class="${isA5?'py-0.5 px-1.5':'py-1 px-2.5'} font-semibold text-black whitespace-nowrap">: No</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Place of Supply</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.placeOfSupply)}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Served By</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(servedByLabel)}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Month &amp; Year</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(formatMonthYear(inv.monthYear||inv.date))}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Reverse Charge</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: No</td></tr>
             </tbody>
           </table>
         </div>
@@ -3304,7 +3304,7 @@ function showPrint(inv, mode, tw){
           ${intra ? `<td class="p-1 border-r border-black text-right">${inr(l.cgstAmount,false)}<div class="text-[0.8em] text-black">${l.cgstRate}%</div></td><td class="p-1 border-r border-black text-right">${inr(l.sgstAmount,false)}<div class="text-[0.8em] text-black">${l.sgstRate}%</div></td>` : `<td class="p-1 border-r border-black text-right">${inr(l.igstAmount,false)}<div class="text-[0.8em] text-black">${l.igstRate}%</div></td>`}
           <td class="p-1 text-right font-bold">${inr(l.netAmountIncl,false)}</td>
         </tr>`).join('')}
-        <tr class="inv-tint bg-[#f3f4f6] font-bold font-mono text-black">
+        <tr class="bg-white font-bold font-mono text-black">
           <td colspan="3" class="p-1 border-r border-black text-right font-sans">Total</td>
           <td class="p-1 border-r border-black text-right">${tQty}</td><td class="border-r border-black"></td>
           <td class="p-1 border-r border-black text-right">${inr(inv.totals.totalDiscount,false)}</td>
@@ -3314,11 +3314,14 @@ function showPrint(inv, mode, tw){
         </tr></tbody>
       </table>
       <div class="grid grid-cols-12 border-b border-black text-black">
-        <div class="col-span-7 p-2 border-r border-black"><strong class="font-bold">Total in Words:</strong><div class="italic font-bold">${esc(words(inv.totals.grandTotal))}</div>${inv.notes?'<div class="mt-1 pt-1 border-t border-black"><strong class="font-bold">Notes:</strong> '+esc(inv.notes)+'</div>':''}</div>
+        <div class="col-span-7 ${isA5?'p-1.5':'p-2.5'} border-r border-black flex flex-col justify-between gap-1.5">
+          <div><div class="text-[0.9em] font-bold text-black">Total in Words:</div><div class="italic font-bold text-black mt-0.5">${esc(words(inv.totals.grandTotal))}</div></div>
+          ${inv.notes?`<div class="pt-1 text-black"><strong class="font-bold">Notes:</strong> ${esc(inv.notes)}</div>`:''}
+        </div>
         <div class="col-span-5 font-mono">
           <div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">Taxable</span><span>${inr(inv.totals.taxableValue,false)}</span></div>
           ${intra ? `<div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">CGST</span><span>${inr(inv.totals.cgstTotal,false)}</span></div><div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">SGST</span><span>${inr(inv.totals.sgstTotal,false)}</span></div>` : `<div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">IGST</span><span>${inr(inv.totals.igstTotal,false)}</span></div>`}
-          <div class="flex justify-between px-2 py-1 inv-tint bg-[#f3f4f6] font-bold border-b border-black"><span class="font-sans">Grand Total</span><span>${inr(inv.totals.grandTotal)}</span></div>
+          <div class="flex justify-between px-2 py-1 bg-white font-bold border-b border-black"><span class="font-sans">Grand Total</span><span>${inr(inv.totals.grandTotal)}</span></div>
           <div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">Payment Made</span><span>${inr(inv.paymentMade,false)}</span></div>
           <div class="flex justify-between px-2 py-0.5 font-bold"><span class="font-sans">Balance Due</span><span>${inr(inv.balanceDue)}</span></div>
         </div>
@@ -3342,7 +3345,7 @@ function showPrint(inv, mode, tw){
       </div>
       <div class="grid grid-cols-12 text-black">
         <div class="col-span-7 border-r border-black ${isA5?'p-1.5':'p-2.5'} whitespace-pre-line text-[0.9em]"><strong class="font-bold">Terms &amp; Conditions</strong>\n${esc(s.invoiceTermsPolicy)}</div>
-        <div class="col-span-5 ${isA5?'p-1.5':'p-2.5'} text-right flex flex-col justify-between"><strong class="font-bold">For ${esc(s.businessName)}</strong><span class="pt-6 font-semibold text-black">Authorized Signature</span></div>
+        <div class="col-span-5 ${isA5?'p-1.5':'p-2.5'} text-right flex flex-col justify-between"><strong class="font-bold">For ${esc(s.businessName)}</strong><span class="pt-6 font-semibold text-black">Authorised Signatory</span></div>
       </div>
     </div></div>`;
 
