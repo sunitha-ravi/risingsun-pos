@@ -22,14 +22,19 @@
     .invoice-sheet .inv-tint { background-color: #f3f4f6 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .invoice-sheet img { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     #print-area.print-a4 { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 auto !important; background: #fff !important; }
-    #print-area.print-a4 .invoice-sheet { font-size: 10.5px !important; line-height: 1.35 !important; }
+    #print-area.print-a4 .invoice-sheet { font-size: 10.5px !important; line-height: 1.35 !important; display: flex !important; flex-direction: column !important; min-height: 275mm !important; }
     #print-area.print-a4 .inv-meta-table td { white-space: nowrap !important; padding: 3px 8px !important; }
     #print-area.print-a5 { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 auto !important; background: #fff !important; }
-    #print-area.print-a5 .invoice-sheet { font-size: 8.3px !important; line-height: 1.24 !important; }
+    #print-area.print-a5 .invoice-sheet { font-size: 8.3px !important; line-height: 1.24 !important; display: flex !important; flex-direction: column !important; min-height: 186mm !important; }
     #print-area.print-a5 .inv-meta-table td { white-space: nowrap !important; padding: 2px 5px !important; font-size: 7.9px !important; }
+    .inv-items-wrap { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; }
     tr { page-break-inside: avoid; }
     thead { display: table-header-group; }
   }
+  .print-a4 .invoice-sheet, .print-a5 .invoice-sheet { display: flex; flex-direction: column; }
+  .print-a4 .invoice-sheet { min-height: 275mm; }
+  .print-a5 .invoice-sheet { min-height: 186mm; }
+  .inv-items-wrap { flex: 1 1 auto; display: flex; flex-direction: column; }
   .print-a4 .inv-meta-table td, .print-a5 .inv-meta-table td { white-space: nowrap; }
   .print-a5 .inv-meta-table td { font-size: 7.9px; }
 </style>
@@ -215,10 +220,11 @@ function openBarcodeScanner(target){
         closeScannerModal();
         if(target === 'inventory'){
           S.searchProd = clean;
-          const q = clean.toLowerCase();
-          const hasMatch = S.products.some(p => (p.sku||'').toLowerCase().includes(q) || (p.name||'').toLowerCase().includes(q) || (p.hsn||'').toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q));
-          if(hasMatch) playScanBeep(); else playScanErrorBuzz();
-          render();
+          const inp = document.getElementById('inv-prod-search');
+          if(inp) inp.value = clean;
+          const matched = filterInvProducts();
+          if(matched.length > 0) playScanBeep(); else playScanErrorBuzz();
+          renderInventoryResults();
         } else if(target === 'stockout' || target === 'stockmove'){
           const match = S.products.find(p => String(p.sku||'').trim().toLowerCase() === clean.toLowerCase());
           if(match){
@@ -1169,7 +1175,7 @@ function render(){
       <div id="quick-items-grid" class="p-2.5 max-h-[calc(100vh-195px)] overflow-y-auto">${renderQuickItemsInner(quickList, cartQtyMap, !hasStarred && S.products.length > 0)}</div>
     </aside>`;
     content = `<div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-    <div class="xl:col-span-9 min-w-0 bg-white border border-slate-200 rounded-lg w-full max-w-full overflow-hidden">
+    <div class="xl:col-span-9 min-w-0 bg-white border border-slate-200 rounded-lg w-full max-w-full overflow-visible">
       ${S.invLocked?`<div class="px-4 py-2 bg-emerald-50 border-b border-emerald-200 flex flex-wrap gap-2 justify-between items-center text-xs text-emerald-900 rounded-t-lg"><span>Saved &amp; locked as <strong class="font-mono">${esc(S.invLocked.invoiceNo)}</strong> — clicking Print reopens preview without duplicating.</span><button onclick="resetBill();render()" class="h-7 px-3 text-xs font-semibold text-white bg-emerald-700 rounded">New Bill</button></div>`:(S.editingNo?`<div class="px-4 py-2 bg-amber-50 border-b border-amber-200 flex justify-between text-xs text-amber-900 rounded-t-lg"><span>Editing <strong>${esc(S.editingNo)}</strong></span><button onclick="resetBill();render()" class="underline font-semibold">Cancel</button></div>`:'')}
       <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-end justify-between gap-3 ${S.editingNo||S.invLocked?'':'rounded-t-lg'}">
         <div class="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-end gap-3 w-full lg:w-auto">
@@ -1189,11 +1195,11 @@ function render(){
         <input placeholder="Bill To Address" value="${esc(S.customer.billTo)}" onchange="S.customer.billTo=this.value" class="w-full h-9 px-2.5 text-sm border border-slate-300 rounded" />
         <input placeholder="Ship To (optional)" value="${esc(S.customer.shipTo)}" onchange="S.customer.shipTo=this.value" class="w-full h-9 px-2.5 text-sm border border-slate-300 rounded" />
       </div>
-      <div class="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row gap-2 relative z-20">
+      <div class="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row gap-2 relative z-30">
         <div class="relative flex-1 min-w-0 w-full flex items-center">
-          <input id="pos-prod-search" type="text" value="${esc(S.posSearch||'')}" onfocus="S.posSearchOpen=true;renderPosProdList()" onblur="setTimeout(()=>{S.posSearchOpen=false;renderPosProdList()},180)" oninput="S.posSearch=this.value;S.posSearchOpen=true;renderPosProdList()" onkeydown="posProdSearchKey(event)" placeholder="Scan barcode/SKU or search product to add..." class="w-full h-10 pl-3 pr-10 text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600" />
+          <input id="pos-prod-search" type="text" value="${esc(S.posSearch||'')}" autocomplete="off" onfocus="S.posSearchOpen=true;renderPosProdList()" onblur="setTimeout(()=>{S.posSearchOpen=false;renderPosProdList()},220)" oninput="onPosSearchInput(this.value)" onkeydown="posProdSearchKey(event)" placeholder="Scan barcode/SKU or search product to add..." class="w-full h-10 pl-3 pr-10 text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-600" />
           <button type="button" title="Browse products" onmousedown="event.preventDefault();S.posSearchOpen=!S.posSearchOpen;renderPosProdList()" class="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded text-slate-500 hover:bg-slate-200/70">▾</button>
-          <div id="pos-prod-dd" class="${S.posSearchOpen?'':'hidden '}absolute left-0 right-0 top-[44px] bg-white border border-slate-300 rounded-md shadow-lg max-h-72 overflow-y-auto z-40 divide-y divide-slate-100"></div>
+          <div id="pos-prod-dd" class="${S.posSearchOpen?'':'hidden '}absolute left-0 right-0 top-[44px] bg-white border border-slate-300 rounded-md shadow-xl max-h-72 overflow-y-auto z-50 divide-y divide-slate-100"></div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" ${S.invLocked?'disabled':''} onclick="openBarcodeScanner('pos')" title="Scan barcode with camera" aria-label="Scan barcode with camera" class="h-10 w-10 sm:w-auto sm:px-3 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 disabled:opacity-45 rounded-md shrink-0 whitespace-nowrap"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="hidden sm:inline">Scan</span></button>
@@ -1423,8 +1429,7 @@ function render(){
     content = renderReportsHtml();
   } else if(S.tab==='inventory'){
     const maintBlk = isMaintenanceBlocked();
-    const q = S.searchProd.toLowerCase();
-    const list = S.products.filter(p=>!q || p.sku.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) || (p.hsn||'').toLowerCase().includes(q));
+    const list = filterInvProducts();
     const showCost = canManageOps();
     const logs = S.stockOutLogs || [];
     const logsHtml = S.showStockOutLogs ? `<div class="border-t border-slate-200 bg-slate-50/70">
@@ -1483,11 +1488,12 @@ function render(){
         }).join('')}</tbody></table></div>`}
       </div>`;
     } else {
+    const qTrim = String(S.searchProd||'').trim();
     content = `<div class="bg-white border rounded-lg overflow-hidden">
       ${subNavHtml}
       <div class="p-4 border-b flex flex-col gap-3">
         <div class="flex flex-wrap justify-between items-center gap-2">
-          <div class="font-bold">Inventory (${S.products.length})</div>
+          <div class="font-bold">Inventory (<span id="inv-count-label">${qTrim ? (list.length + ' of ' + S.products.length) : S.products.length}</span>)</div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="exportInventoryCsv()" class="h-8 px-3 text-xs font-medium text-slate-700 border border-slate-300 rounded bg-white hover:bg-slate-50 whitespace-nowrap">Export CSV</button>
             <button type="button" onclick="downloadInventoryCsvTemplate()" class="h-8 px-3 text-xs font-medium text-slate-700 border border-slate-300 rounded bg-white hover:bg-slate-50 whitespace-nowrap">Download CSV Template</button>
@@ -1496,36 +1502,17 @@ function render(){
           </div>
         </div>
         <div class="flex items-center gap-1.5 w-full sm:w-auto">
-          <input value="${esc(S.searchProd)}" oninput="S.searchProd=this.value;render()" placeholder="Search SKU/Name/HSN..." class="h-8 px-2.5 text-xs border rounded flex-1 sm:max-w-xs min-w-0" />
+          <div class="relative flex-1 sm:max-w-xs min-w-0">
+            <input id="inv-prod-search" type="text" autocomplete="off" value="${esc(S.searchProd)}" oninput="onInvSearchInput(this.value)" placeholder="Search Name, SKU or Barcode..." class="w-full h-8 pl-2.5 pr-7 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:border-blue-600" />
+            <button id="inv-search-clear" type="button" onclick="clearInvSearch()" title="Clear search" class="${qTrim?'':'hidden '}absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 inline-flex items-center justify-center rounded text-slate-400 hover:text-slate-700 text-xs">✕</button>
+          </div>
           <button type="button" onclick="openBarcodeScanner('inventory')" title="Scan barcode to search inventory" aria-label="Scan barcode to search inventory" class="h-8 w-8 inline-flex items-center justify-center rounded border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
         </div>
       </div>
       <div class="hidden lg:block overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 border-b text-xs"><tr><th class="p-3 w-10 text-center" title="Pin to Quick Items">★</th><th class="p-3">SKU</th><th class="p-3">Name</th><th class="p-3">HSN</th><th class="p-3 text-right">GST</th>${showCost?'<th class="p-3 text-right">Cost (Excl.)</th>':''}<th class="p-3 text-right">Price</th><th class="p-3 text-center">Stock</th><th class="p-3 text-right">Actions</th></tr></thead>
-        <tbody class="divide-y">${list.map(p=>{
-          const i = S.products.indexOf(p);
-          const star = !!p.isQuickItem;
-          return `<tr><td class="p-3 text-center"><button type="button" onclick="toggleQuickItem(${i})" title="${star?'Unpin from Quick Items':'Pin to Quick Items'}" class="text-base leading-none ${star?'text-amber-500':'text-slate-300 hover:text-amber-400'}">${star?'★':'☆'}</button></td><td class="p-3 font-mono text-xs">${esc(p.sku)}</td><td class="p-3 text-xs font-medium">${esc(p.name)}<div class="text-slate-400">${esc(p.description||'')}</div></td><td class="p-3 font-mono text-xs">${esc(p.hsn)}</td><td class="p-3 text-right font-mono text-xs">${p.taxRate}%</td>${showCost?`<td class="p-3 text-right font-mono text-xs text-slate-600">${p.costPrice!==undefined&&p.costPrice!==null?inr(p.costPrice):'—'}</td>`:''}<td class="p-3 text-right font-mono font-bold text-xs">${inr(p.sellingPriceIncl)}${(+p.mrp||0)>0?'<div class="text-[10px] font-normal text-slate-400">MRP '+inr(p.mrp)+'</div>':''}</td><td class="p-3 text-center whitespace-nowrap"><button ${maintBlk?'disabled':''} onclick="adjStock(${i},-1)" class="px-2 border rounded disabled:opacity-40">−</button><span class="mx-2 font-mono font-bold text-xs">${p.stockQty}</span><button ${maintBlk?'disabled':''} onclick="adjStock(${i},1)" class="px-2 border rounded disabled:opacity-40">+</button></td><td class="p-3 text-right whitespace-nowrap space-x-1.5"><button type="button" ${maintBlk?'disabled':''} onclick="openStockOutModal('${esc(p.sku)}','IN')" class="px-2 py-0.5 text-[11px] text-emerald-700 border border-emerald-200 rounded bg-emerald-50/60 disabled:opacity-40">In/Out</button><button type="button" ${maintBlk?'disabled':''} onclick="openProductModal(${i})" class="px-2 py-0.5 text-[11px] text-blue-700 border border-blue-200 rounded disabled:opacity-40">Edit</button>${canManageOps()?`<button ${maintBlk?'disabled':''} onclick="deleteProductRow(${i})" class="text-red-600 text-xs px-1 disabled:opacity-40">✕</button>`:''}</td></tr>`;
-        }).join('')}</tbody>
+        <tbody id="inv-table-body" class="divide-y">${invTableRowsHtml(list, showCost, maintBlk)}</tbody>
       </table></div>
-      <div class="lg:hidden p-3 grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/40">
-        ${list.length===0?'<div class="md:col-span-2 p-6 text-center text-xs text-slate-500">No matching products.</div>':list.map(p=>{
-          const i = S.products.indexOf(p);
-          const star = !!p.isQuickItem;
-          return `<div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2 text-xs">
-            <div class="flex justify-between items-start gap-2">
-              <div class="flex items-start gap-2 min-w-0">
-                <button type="button" onclick="toggleQuickItem(${i})" title="${star?'Unpin':'Pin to Quick Items'}" class="text-base leading-none mt-0.5 shrink-0 ${star?'text-amber-500':'text-slate-300'}">${star?'★':'☆'}</button>
-                <div class="min-w-0"><div class="font-semibold truncate">${esc(p.name)}</div><div class="text-[11px] font-mono text-slate-500">${esc(p.sku)} · HSN: ${esc(p.hsn||'-')} · ${p.taxRate}% GST</div>${showCost?`<div class="text-[11px] font-mono text-slate-600">Cost (Excl.): ${p.costPrice!==undefined&&p.costPrice!==null?inr(p.costPrice):'—'}</div>`:''}${p.description?`<div class="text-[11px] text-slate-400 truncate">${esc(p.description)}</div>`:''}</div>
-              </div>
-              <div class="text-right shrink-0"><div class="font-mono font-bold text-sm">${inr(p.sellingPriceIncl)}</div>${(+p.mrp||0)>0?'<div class="text-[10px] font-mono text-slate-400">MRP '+inr(p.mrp)+'</div>':''}</div>
-            </div>
-            <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5"><span class="text-slate-500 text-[11px]">Stock:</span><button ${maintBlk?'disabled':''} onclick="adjStock(${i},-1)" class="px-2 py-0.5 border rounded disabled:opacity-40">−</button><span class="font-mono font-bold">${p.stockQty}</span><button ${maintBlk?'disabled':''} onclick="adjStock(${i},1)" class="px-2 py-0.5 border rounded disabled:opacity-40">+</button></div>
-              <div class="flex items-center gap-1.5"><button type="button" ${maintBlk?'disabled':''} onclick="openStockOutModal('${esc(p.sku)}','IN')" class="px-2 py-1 text-emerald-700 border border-emerald-200 bg-emerald-50 rounded text-xs disabled:opacity-40">In/Out</button><button type="button" ${maintBlk?'disabled':''} onclick="openProductModal(${i})" class="px-2 py-1 text-blue-700 border border-blue-200 rounded text-xs disabled:opacity-40">Edit</button>${canManageOps()?`<button ${maintBlk?'disabled':''} onclick="deleteProductRow(${i})" class="px-2 py-1 text-red-600 border border-red-200 rounded text-xs disabled:opacity-40">Delete</button>`:''}</div>
-            </div>
-          </div>`;
-        }).join('')}
-      </div>
+      <div id="inv-cards-grid" class="lg:hidden p-3 grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50/40">${invCardsHtml(list, showCost, maintBlk)}</div>
       ${logsHtml}
     </div>`;
     }
@@ -1656,7 +1643,7 @@ function render(){
         <button onclick="doLogout()" class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-md whitespace-nowrap">Logout</button>
       </div>
     </div></header>
-    <main class="no-print w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 sm:py-5 overflow-x-hidden">${isMaintenanceBlocked()?'<div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-semibold">System under maintenance — please check back shortly.</div>':''}${content}</main>`;
+    <main class="no-print w-full max-w-[1600px] mx-auto px-4 lg:px-6 py-4 sm:py-5 overflow-x-clip">${isMaintenanceBlocked()?'<div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-semibold">System under maintenance — please check back shortly.</div>':''}${content}</main>`;
   if(S.tab==='pos' && S.posSearchOpen) renderPosProdList();
 }
 
@@ -1774,10 +1761,82 @@ function lookupAndAddByBarcode(rawCode){
   }
   render();
 }
+let _posSearchTimer = null;
+let _invSearchTimer = null;
+function filterInvProducts(){
+  const q = String(S.searchProd||'').trim().toLowerCase();
+  if(!q) return S.products;
+  return S.products.filter(p =>
+    String(p.name||'').toLowerCase().includes(q) ||
+    String(p.sku||'').toLowerCase().includes(q) ||
+    String(p.hsn||'').toLowerCase().includes(q) ||
+    String(p.description||'').toLowerCase().includes(q)
+  );
+}
+function invTableRowsHtml(list, showCost, maintBlk){
+  const colSpan = showCost ? 9 : 8;
+  if(!list.length) return `<tr><td colspan="${colSpan}" class="p-8 text-center text-xs text-slate-500">No matching products found.</td></tr>`;
+  return list.map(p=>{
+    const i = S.products.indexOf(p);
+    const star = !!p.isQuickItem;
+    return `<tr><td class="p-3 text-center"><button type="button" onclick="toggleQuickItem(${i})" title="${star?'Unpin from Quick Items':'Pin to Quick Items'}" class="text-base leading-none ${star?'text-amber-500':'text-slate-300 hover:text-amber-400'}">${star?'★':'☆'}</button></td><td class="p-3 font-mono text-xs">${esc(p.sku)}</td><td class="p-3 text-xs font-medium">${esc(p.name)}<div class="text-slate-400">${esc(p.description||'')}</div></td><td class="p-3 font-mono text-xs">${esc(p.hsn)}</td><td class="p-3 text-right font-mono text-xs">${p.taxRate}%</td>${showCost?`<td class="p-3 text-right font-mono text-xs text-slate-600">${p.costPrice!==undefined&&p.costPrice!==null?inr(p.costPrice):'—'}</td>`:''}<td class="p-3 text-right font-mono font-bold text-xs">${inr(p.sellingPriceIncl)}${(+p.mrp||0)>0?'<div class="text-[10px] font-normal text-slate-400">MRP '+inr(p.mrp)+'</div>':''}</td><td class="p-3 text-center whitespace-nowrap"><button ${maintBlk?'disabled':''} onclick="adjStock(${i},-1)" class="px-2 border rounded disabled:opacity-40">−</button><span class="mx-2 font-mono font-bold text-xs">${p.stockQty}</span><button ${maintBlk?'disabled':''} onclick="adjStock(${i},1)" class="px-2 border rounded disabled:opacity-40">+</button></td><td class="p-3 text-right whitespace-nowrap space-x-1.5"><button type="button" ${maintBlk?'disabled':''} onclick="openStockOutModal('${esc(p.sku)}','IN')" class="px-2 py-0.5 text-[11px] text-emerald-700 border border-emerald-200 rounded bg-emerald-50/60 disabled:opacity-40">In/Out</button><button type="button" ${maintBlk?'disabled':''} onclick="openProductModal(${i})" class="px-2 py-0.5 text-[11px] text-blue-700 border border-blue-200 rounded disabled:opacity-40">Edit</button>${canManageOps()?`<button ${maintBlk?'disabled':''} onclick="deleteProductRow(${i})" class="text-red-600 text-xs px-1 disabled:opacity-40">✕</button>`:''}</td></tr>`;
+  }).join('');
+}
+function invCardsHtml(list, showCost, maintBlk){
+  if(!list.length) return '<div class="md:col-span-2 p-6 text-center text-xs text-slate-500">No matching products found.</div>';
+  return list.map(p=>{
+    const i = S.products.indexOf(p);
+    const star = !!p.isQuickItem;
+    return `<div class="bg-white border border-slate-200 rounded-lg p-3 space-y-2 text-xs">
+      <div class="flex justify-between items-start gap-2">
+        <div class="flex items-start gap-2 min-w-0">
+          <button type="button" onclick="toggleQuickItem(${i})" title="${star?'Unpin':'Pin to Quick Items'}" class="text-base leading-none mt-0.5 shrink-0 ${star?'text-amber-500':'text-slate-300'}">${star?'★':'☆'}</button>
+          <div class="min-w-0"><div class="font-semibold truncate">${esc(p.name)}</div><div class="text-[11px] font-mono text-slate-500">${esc(p.sku)} · HSN: ${esc(p.hsn||'-')} · ${p.taxRate}% GST</div>${showCost?`<div class="text-[11px] font-mono text-slate-600">Cost (Excl.): ${p.costPrice!==undefined&&p.costPrice!==null?inr(p.costPrice):'—'}</div>`:''}${p.description?`<div class="text-[11px] text-slate-400 truncate">${esc(p.description)}</div>`:''}</div>
+        </div>
+        <div class="text-right shrink-0"><div class="font-mono font-bold text-sm">${inr(p.sellingPriceIncl)}</div>${(+p.mrp||0)>0?'<div class="text-[10px] font-mono text-slate-400">MRP '+inr(p.mrp)+'</div>':''}</div>
+      </div>
+      <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5"><span class="text-slate-500 text-[11px]">Stock:</span><button ${maintBlk?'disabled':''} onclick="adjStock(${i},-1)" class="px-2 py-0.5 border rounded disabled:opacity-40">−</button><span class="font-mono font-bold">${p.stockQty}</span><button ${maintBlk?'disabled':''} onclick="adjStock(${i},1)" class="px-2 py-0.5 border rounded disabled:opacity-40">+</button></div>
+        <div class="flex items-center gap-1.5"><button type="button" ${maintBlk?'disabled':''} onclick="openStockOutModal('${esc(p.sku)}','IN')" class="px-2 py-1 text-emerald-700 border border-emerald-200 bg-emerald-50 rounded text-xs disabled:opacity-40">In/Out</button><button type="button" ${maintBlk?'disabled':''} onclick="openProductModal(${i})" class="px-2 py-1 text-blue-700 border border-blue-200 rounded text-xs disabled:opacity-40">Edit</button>${canManageOps()?`<button ${maintBlk?'disabled':''} onclick="deleteProductRow(${i})" class="px-2 py-1 text-red-600 border border-red-200 rounded text-xs disabled:opacity-40">Delete</button>`:''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function renderInventoryResults(){
+  const list = filterInvProducts();
+  const showCost = canManageOps();
+  const maintBlk = isMaintenanceBlocked();
+  const qTrim = String(S.searchProd||'').trim();
+  const cntEl = document.getElementById('inv-count-label');
+  if(cntEl) cntEl.textContent = qTrim ? (list.length + ' of ' + S.products.length) : String(S.products.length);
+  const clrBtn = document.getElementById('inv-search-clear');
+  if(clrBtn) clrBtn.classList.toggle('hidden', !qTrim);
+  const tbody = document.getElementById('inv-table-body');
+  if(tbody) tbody.innerHTML = invTableRowsHtml(list, showCost, maintBlk);
+  const cards = document.getElementById('inv-cards-grid');
+  if(cards) cards.innerHTML = invCardsHtml(list, showCost, maintBlk);
+}
+function onInvSearchInput(val){
+  S.searchProd = val;
+  if(_invSearchTimer) clearTimeout(_invSearchTimer);
+  _invSearchTimer = setTimeout(renderInventoryResults, 150);
+}
+function clearInvSearch(){
+  S.searchProd = '';
+  const inp = document.getElementById('inv-prod-search');
+  if(inp){ inp.value = ''; inp.focus(); }
+  renderInventoryResults();
+}
 function posProdMatches(){
   const q = String(S.posSearch||'').trim().toLowerCase();
   if(!q) return S.products;
-  return S.products.filter(p => (p.name||'').toLowerCase().includes(q) || (p.sku||'').toLowerCase().includes(q) || (p.hsn||'').toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q));
+  return S.products.filter(p => String(p.name||'').toLowerCase().includes(q) || String(p.sku||'').toLowerCase().includes(q) || String(p.hsn||'').toLowerCase().includes(q) || String(p.description||'').toLowerCase().includes(q));
+}
+function onPosSearchInput(val){
+  S.posSearch = val;
+  S.posSearchOpen = true;
+  if(_posSearchTimer) clearTimeout(_posSearchTimer);
+  _posSearchTimer = setTimeout(renderPosProdList, 150);
 }
 function renderPosProdList(){
   const dd = document.getElementById('pos-prod-dd');
@@ -1787,7 +1846,7 @@ function renderPosProdList(){
   const list = posProdMatches();
   dd.innerHTML = list.length===0
     ? '<div class="px-3.5 py-4 text-xs text-slate-500 text-center">No matching products found.</div>'
-    : list.map(p=>`<button type="button" onmousedown="event.preventDefault();addPosProduct('${esc(p.sku)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-blue-50 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm font-medium text-slate-900 truncate">${esc(p.name)}</div><div class="text-[11px] font-mono text-slate-500">${esc(p.sku)} · HSN ${esc(p.hsn||'—')} · GST ${p.taxRate}% · Stock ${p.stockQty}</div></div><div class="text-sm font-mono font-bold text-slate-900 shrink-0">${inr(p.sellingPriceIncl)}</div></button>`).join('');
+    : list.map(p=>`<button type="button" onmousedown="event.preventDefault()" onclick="addPosProduct('${esc(p.sku)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-blue-50 active:bg-blue-100 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm font-medium text-slate-900 truncate">${esc(p.name)}</div><div class="text-[11px] font-mono text-slate-500">${esc(p.sku)} · HSN ${esc(p.hsn||'—')} · GST ${p.taxRate}% · Stock ${p.stockQty}</div></div><div class="text-sm font-mono font-bold text-slate-900 shrink-0">${inr(p.sellingPriceIncl)}</div></button>`).join('');
 }
 function posProdSearchKey(e){
   if(e.key !== 'Enter') return;
@@ -3686,7 +3745,7 @@ function showPrint(inv, mode, tw){
     </div>
     <div class="text-center text-[9px] mt-1">Thank you! Visit again.</div></div>` :
   `<div id="print-area" class="bg-white shadow-lg border border-slate-300 mx-auto w-full ${isA5?'print-a5 max-w-[148mm] p-3 pt-[14mm] text-[8.3px] leading-[1.24]':'print-a4 max-w-[210mm] p-5 pl-[16mm] text-[10.8px] leading-[1.35]'}">
-    <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden">
+    <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden flex flex-col ${isA5?'min-h-[186mm]':'min-h-[275mm]'}">
       ${watermarkHtml}
       <div class="grid grid-cols-12 items-center gap-3 border-b-[1.5px] border-black ${isA5?'p-2':'p-3.5'}">
         <div class="col-span-7 min-w-0">
@@ -3735,6 +3794,7 @@ function showPrint(inv, mode, tw){
           <div class="${isA5?'p-1.5':'p-2.5'} space-y-0.5"><div class="font-bold">${esc(inv.customerName)}</div>${(inv.shipToAddress||inv.billToAddress)?`<div class="whitespace-pre-line">${esc(inv.shipToAddress||inv.billToAddress)}</div>`:'<div>Counter pickup / Same as Bill To</div>'}</div>
         </div>
       </div>
+      <div class="inv-items-wrap flex-1 flex flex-col border-b border-black">
       <table class="w-full border-collapse border-b border-black text-black">
         <thead class="inv-tint bg-[#f3f4f6] border-b border-black font-bold text-black"><tr>
           <th class="p-1 border-r border-black text-center">#</th><th class="p-1 border-r border-black text-left">Item &amp; Desc</th><th class="p-1 border-r border-black">HSN</th><th class="p-1 border-r border-black text-right">Qty</th><th class="p-1 border-r border-black text-right">Rate</th><th class="p-1 border-r border-black text-right">Disc</th><th class="p-1 border-r border-black text-right">Taxable</th>
@@ -3761,6 +3821,7 @@ function showPrint(inv, mode, tw){
           <td class="p-1 text-right">${inr(inv.totals.netSubtotalIncl,false)}</td>
         </tr></tbody>
       </table>
+      </div>
       <div class="grid grid-cols-12 border-b border-black text-black">
         <div class="col-span-7 ${isA5?'p-1.5':'p-2.5'} border-r border-black flex flex-col justify-between gap-1.5">
           <div><div class="text-[0.9em] font-bold text-black">Total in Words:</div><div class="italic font-bold text-black mt-0.5">${esc(words(inv.totals.grandTotal))}</div></div>
