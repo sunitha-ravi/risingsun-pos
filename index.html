@@ -22,19 +22,26 @@
     .invoice-sheet .inv-tint { background-color: #f3f4f6 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .invoice-sheet img { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     #print-area.print-a4 { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 auto !important; background: #fff !important; }
-    #print-area.print-a4 .invoice-sheet { font-size: 10.5px !important; line-height: 1.35 !important; display: flex !important; flex-direction: column !important; min-height: 275mm !important; }
+    #print-area.print-a4 .invoice-sheet { font-size: 10.5px !important; line-height: 1.35 !important; display: flex !important; flex-direction: column !important; min-height: 271mm !important; }
     #print-area.print-a4 .inv-meta-table td { white-space: nowrap !important; padding: 3px 8px !important; }
     #print-area.print-a5 { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 auto !important; background: #fff !important; }
-    #print-area.print-a5 .invoice-sheet { font-size: 8.3px !important; line-height: 1.24 !important; display: flex !important; flex-direction: column !important; min-height: 186mm !important; }
+    #print-area.print-a5 .invoice-sheet { font-size: 8.3px !important; line-height: 1.24 !important; display: flex !important; flex-direction: column !important; min-height: 182mm !important; }
     #print-area.print-a5 .inv-meta-table td { white-space: nowrap !important; padding: 2px 5px !important; font-size: 7.9px !important; }
-    .inv-items-wrap { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; }
+    .inv-items-wrap { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; min-height: 0 !important; }
+    .inv-items-table { flex: 1 1 auto !important; width: 100% !important; height: 100% !important; border-collapse: collapse !important; }
+    .inv-spacer-row { height: 100% !important; }
+    .inv-spacer-row td { padding: 0 !important; font-size: 0 !important; line-height: 0 !important; border-top: 0 !important; border-bottom: 0 !important; }
+    .inv-computer-note { color: #000 !important; text-align: center !important; padding-top: 3px !important; }
     tr { page-break-inside: avoid; }
     thead { display: table-header-group; }
   }
   .print-a4 .invoice-sheet, .print-a5 .invoice-sheet { display: flex; flex-direction: column; }
-  .print-a4 .invoice-sheet { min-height: 275mm; }
-  .print-a5 .invoice-sheet { min-height: 186mm; }
-  .inv-items-wrap { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .print-a4 .invoice-sheet { min-height: 271mm; }
+  .print-a5 .invoice-sheet { min-height: 182mm; }
+  .inv-items-wrap { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .inv-items-table { flex: 1 1 auto; width: 100%; height: 100%; border-collapse: collapse; }
+  .inv-spacer-row { height: 100%; }
+  .inv-spacer-row td { padding: 0; font-size: 0; line-height: 0; border-top: 0; border-bottom: 0; }
   .print-a4 .inv-meta-table td, .print-a5 .inv-meta-table td { white-space: nowrap; }
   .print-a5 .inv-meta-table td { font-size: 7.9px; }
 </style>
@@ -3715,8 +3722,8 @@ function showPrint(inv, mode, tw){
   dynStyle.textContent = mode==='thermal'
     ? '@page { size: ' + S.thermalWidth + ' auto; margin: 2mm; }'
     : isA5
-      ? '@page { size: A5 portrait; margin: 14mm 8mm 8mm 8mm; }'
-      : '@page { size: A4 portrait; margin: 10mm 10mm 10mm 16mm; }';
+      ? '@page { size: A5 portrait; margin: 14mm 8mm 8mm 8mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "DM Sans", system-ui, sans-serif; font-size: 8px; color: #000000; vertical-align: top; padding-top: 1.5mm; } }'
+      : '@page { size: A4 portrait; margin: 10mm 10mm 10mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "DM Sans", system-ui, sans-serif; font-size: 8.5px; color: #000000; vertical-align: top; padding-top: 2mm; } }';
 
   const tQty = inv.items.reduce((a,b)=>a+b.qty,0);
   const thermalBanner = rs.status==='cancelled'
@@ -3731,8 +3738,8 @@ function showPrint(inv, mode, tw){
   const invLogoHtml = invLogoUrl
     ? `<img src="${esc(invLogoUrl)}" alt="MiniMe Adda" onerror="this.style.display='none';" class="w-auto max-w-full object-contain object-right ${isA5?'max-h-[56px]':'max-h-[82px]'}" />`
     : '';
-  const paymentModeLabel = (inv.paymentMethod && String(inv.paymentMethod).trim()) || '—';
-  const servedByLabel = (inv.servedBy && String(inv.servedBy).trim()) || '—';
+  const paymentModeLabel = (inv.paymentMethod && String(inv.paymentMethod).trim()) || '-';
+  const servedByLabel = (inv.servedBy && String(inv.servedBy).trim()) || '-';
   const html = mode==='thermal' ? `<div id="print-area" class="bg-white p-3 font-mono text-[10px] w-[${S.thermalWidth}] max-w-[${S.thermalWidth}] mx-auto border border-slate-300">
     ${thermalBanner}
     <div class="text-center border-b border-dashed border-black pb-1 mb-1"><strong>${esc(s.businessName)}</strong><div class="whitespace-pre-line">${esc(s.address)}</div><div>GSTIN: ${esc(s.gstin)}</div></div>
@@ -3745,7 +3752,7 @@ function showPrint(inv, mode, tw){
     </div>
     <div class="text-center text-[9px] mt-1">Thank you! Visit again.</div></div>` :
   `<div id="print-area" class="bg-white shadow-lg border border-slate-300 mx-auto w-full ${isA5?'print-a5 max-w-[148mm] p-3 pt-[14mm] text-[8.3px] leading-[1.24]':'print-a4 max-w-[210mm] p-5 pl-[16mm] text-[10.8px] leading-[1.35]'}">
-    <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden flex flex-col ${isA5?'min-h-[186mm]':'min-h-[275mm]'}">
+    <div class="invoice-sheet border border-black text-black bg-white relative overflow-hidden flex flex-col ${isA5?'min-h-[182mm]':'min-h-[271mm]'}">
       ${watermarkHtml}
       <div class="grid grid-cols-12 items-center gap-3 border-b-[1.5px] border-black ${isA5?'p-2':'p-3.5'}">
         <div class="col-span-7 min-w-0">
@@ -3768,7 +3775,7 @@ function showPrint(inv, mode, tw){
             <tbody>
               <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Invoice #</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-mono font-bold text-black whitespace-nowrap">: ${esc(inv.invoiceNo)}</td></tr>
               <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Date</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-mono font-semibold text-black whitespace-nowrap">: ${esc(formatInvoiceDate(inv.date))}</td></tr>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Payment Mode</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(paymentModeLabel)}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Place of Supply</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.placeOfSupply)}</td></tr>
               <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Terms</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.terms||'Due on Receipt')}</td></tr>
             </tbody>
           </table>
@@ -3776,9 +3783,9 @@ function showPrint(inv, mode, tw){
         <div class="col-span-6 min-w-0 ${isA5?'py-1':'py-1.5'}">
           <table class="inv-meta-table w-full border-collapse">
             <tbody>
-              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Place of Supply</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(inv.placeOfSupply)}</td></tr>
               <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Served By</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(servedByLabel)}</td></tr>
               <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Month &amp; Year</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(formatMonthYear(inv.monthYear||inv.date))}</td></tr>
+              <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Payment Mode</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: ${esc(paymentModeLabel)}</td></tr>
               <tr><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} text-black font-semibold whitespace-nowrap w-px">Reverse Charge</td><td class="${isA5?'py-0.5 px-1.5':'py-0.5 px-2.5'} font-semibold text-black whitespace-nowrap">: No</td></tr>
             </tbody>
           </table>
@@ -3794,8 +3801,8 @@ function showPrint(inv, mode, tw){
           <div class="${isA5?'p-1.5':'p-2.5'} space-y-0.5"><div class="font-bold">${esc(inv.customerName)}</div>${(inv.shipToAddress||inv.billToAddress)?`<div class="whitespace-pre-line">${esc(inv.shipToAddress||inv.billToAddress)}</div>`:'<div>Counter pickup / Same as Bill To</div>'}</div>
         </div>
       </div>
-      <div class="inv-items-wrap flex-1 flex flex-col border-b border-black">
-      <table class="w-full border-collapse border-b border-black text-black">
+      <div class="inv-items-wrap flex-1 flex flex-col border-b border-black min-h-0">
+      <table class="inv-items-table w-full h-full flex-1 border-collapse text-black">
         <thead class="inv-tint bg-[#f3f4f6] border-b border-black font-bold text-black"><tr>
           <th class="p-1 border-r border-black text-center">#</th><th class="p-1 border-r border-black text-left">Item &amp; Desc</th><th class="p-1 border-r border-black">HSN</th><th class="p-1 border-r border-black text-right">Qty</th><th class="p-1 border-r border-black text-right">Rate</th><th class="p-1 border-r border-black text-right">Disc</th><th class="p-1 border-r border-black text-right">Taxable</th>
           ${intra ? '<th class="p-1 border-r border-black text-right">CGST</th><th class="p-1 border-r border-black text-right">SGST</th>' : '<th class="p-1 border-r border-black text-right">IGST</th>'}
@@ -3812,7 +3819,8 @@ function showPrint(inv, mode, tw){
           ${intra ? `<td class="p-1 border-r border-black text-right">${inr(l.cgstAmount,false)}<div class="text-[0.8em] text-black">${l.cgstRate}%</div></td><td class="p-1 border-r border-black text-right">${inr(l.sgstAmount,false)}<div class="text-[0.8em] text-black">${l.sgstRate}%</div></td>` : `<td class="p-1 border-r border-black text-right">${inr(l.igstAmount,false)}<div class="text-[0.8em] text-black">${l.igstRate}%</div></td>`}
           <td class="p-1 text-right font-bold">${inr(l.netAmountIncl,false)}</td>
         </tr>`).join('')}
-        <tr class="bg-white font-bold font-mono text-black">
+        <tr class="inv-spacer-row" aria-hidden="true"><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td>${intra?'<td class="border-r border-black"></td><td class="border-r border-black"></td>':'<td class="border-r border-black"></td>'}<td></td></tr>
+        <tr class="border-t border-black bg-white font-bold font-mono text-black">
           <td colspan="3" class="p-1 border-r border-black text-right font-sans">Total</td>
           <td class="p-1 border-r border-black text-right">${tQty}</td><td class="border-r border-black"></td>
           <td class="p-1 border-r border-black text-right">${inr(inv.totals.totalDiscount,false)}</td>
@@ -3830,9 +3838,7 @@ function showPrint(inv, mode, tw){
         <div class="col-span-5 font-mono">
           <div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">Taxable</span><span>${inr(inv.totals.taxableValue,false)}</span></div>
           ${intra ? `<div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">CGST</span><span>${inr(inv.totals.cgstTotal,false)}</span></div><div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">SGST</span><span>${inr(inv.totals.sgstTotal,false)}</span></div>` : `<div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">IGST</span><span>${inr(inv.totals.igstTotal,false)}</span></div>`}
-          <div class="flex justify-between px-2 py-1 bg-white font-bold border-b border-black"><span class="font-sans">Grand Total</span><span>${inr(inv.totals.grandTotal)}</span></div>
-          <div class="flex justify-between px-2 py-0.5 border-b border-black font-semibold"><span class="font-sans">Payment Made</span><span>${inr(inv.paymentMade,false)}</span></div>
-          <div class="flex justify-between px-2 py-0.5 font-bold"><span class="font-sans">Balance Due</span><span>${inr(inv.balanceDue)}</span></div>
+          <div class="flex justify-between px-2 py-1 bg-white font-bold"><span class="font-sans">Grand Total</span><span>${inr(inv.totals.grandTotal)}</span></div>
         </div>
       </div>
       <div class="border-b border-black text-black">
@@ -3856,7 +3862,9 @@ function showPrint(inv, mode, tw){
         <div class="col-span-7 border-r border-black ${isA5?'p-1.5':'p-2.5'} whitespace-pre-line text-[0.9em]"><strong class="font-bold">Terms &amp; Conditions</strong>\n${esc(s.invoiceTermsPolicy)}</div>
         <div class="col-span-5 ${isA5?'p-1.5':'p-2.5'} text-right flex flex-col justify-between"><strong class="font-bold">For ${esc(s.businessName)}</strong><span class="pt-6 font-semibold text-black">Authorised Signatory</span></div>
       </div>
-    </div></div>`;
+    </div>
+    <div class="inv-computer-note text-center text-black pt-1 ${isA5?'text-[8px]':'text-[8.5px]'}">This is a computer-generated invoice.</div>
+    </div>`;
 
   const widthBtns = mode==='thermal' ? `<button onclick="showPrint(window._pi,'thermal','80mm')" class="px-2 py-1 text-xs font-mono border rounded ${S.thermalWidth==='80mm'?'bg-slate-900 text-white':''}">80mm</button><button onclick="showPrint(window._pi,'thermal','58mm')" class="px-2 py-1 text-xs font-mono border rounded ${S.thermalWidth==='58mm'?'bg-slate-900 text-white':''}">58mm</button>` : '';
   m.innerHTML = `<div class="no-print bg-white rounded px-3 py-2 mb-3 flex flex-wrap gap-2 items-center w-full max-w-[min(210mm,95vw)] justify-between shadow-sm"><span class="font-mono font-bold text-xs">${esc(inv.invoiceNo)} · ${esc(formatMonthYear(inv.monthYear||inv.date))} · ${esc(inv.supplyType)}</span><div class="flex flex-wrap gap-1.5"><button onclick="showPrint(window._pi,'thermal')" class="px-2 py-1 text-xs border rounded">Thermal</button>${widthBtns}<button onclick="showPrint(window._pi,'a4')" class="px-2 py-1 text-xs border rounded">A4</button><button onclick="showPrint(window._pi,'a5')" class="px-2 py-1 text-xs border rounded">A5</button><button onclick="window.print()" class="px-3 py-1 text-xs font-semibold text-white bg-blue-700 rounded">Print / PDF</button><button onclick="document.getElementById('print-modal').classList.add('hidden')" class="px-2 py-1 text-xs border rounded">Close</button></div></div>` + html;
